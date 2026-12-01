@@ -1,24 +1,32 @@
 <script lang="ts">
 	import type { AgentTeammate, ChatMessage, ConnectionMode } from '../types.js';
+	import { MAX_MESSAGE_CHARS } from '../state.svelte.js';
 	import StatusDot from '@kleinbem/web-config/components/StatusDot';
 
 	let {
 		agent,
 		messages = [],
+		draft = $bindable(''),
+		draftError = null,
 		sending = false,
 		connectionMode = 'preview',
 		chatEnabled = false,
-		onSendMessage
+		onSendMessage,
+		onClearDraftError
 	}: {
 		agent: AgentTeammate;
 		messages: ChatMessage[];
+		draft?: string;
+		draftError?: string | null;
 		sending?: boolean;
 		connectionMode?: ConnectionMode;
 		chatEnabled?: boolean;
 		onSendMessage: (text: string) => void;
+		onClearDraftError?: () => void;
 	} = $props();
 
-	let inputText = $state('');
+	let localError = $state<string | null>(null);
+	let displayedError = $derived(draftError ?? localError);
 
 	let sessionStatusLabel = $derived.by(() => {
 		if (sending) return 'Generating…';
@@ -38,9 +46,15 @@
 	);
 
 	function handleSend() {
-		const text = inputText.trim();
+		const text = draft.trim();
 		if (!text || sending) return;
-		inputText = '';
+		if (text.length > MAX_MESSAGE_CHARS) {
+			localError = `Prompt exceeds the ${MAX_MESSAGE_CHARS.toLocaleString()} character limit (${text.length.toLocaleString()} characters).`;
+			return;
+		}
+		localError = null;
+		onClearDraftError?.();
+		draft = '';
 		onSendMessage(text);
 	}
 
@@ -103,6 +117,11 @@
 					<summary class="cursor-pointer select-none flex items-center gap-2 font-semibold text-[11px] uppercase tracking-wider text-amber-600 dark:text-amber-400">
 						<span aria-hidden="true">🧠</span>
 						<span>Reasoning Step</span>
+						{#if msg.isPreview}
+							<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-[10px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-300">
+								Preview
+							</span>
+						{/if}
 						<span class="text-zinc-400 font-normal">({msg.timestamp})</span>
 					</summary>
 					<p class="mt-1.5 whitespace-pre-wrap leading-relaxed opacity-90">{msg.content}</p>
@@ -111,9 +130,14 @@
 				<div class="flex justify-end">
 					<div class="max-w-xl p-3.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm shadow-xs">
 						<p class="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-						<span class="block text-right text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 font-mono">
-							{msg.timestamp}
-						</span>
+						<div class="flex items-center justify-end gap-2 text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 font-mono">
+							{#if msg.isPreview}
+								<span class="px-1.5 py-0.5 rounded bg-zinc-800 dark:bg-zinc-200 text-zinc-300 dark:text-zinc-600 uppercase tracking-wider">
+									Preview
+								</span>
+							{/if}
+							<span>{msg.timestamp}</span>
+						</div>
 					</div>
 				</div>
 			{:else}
@@ -125,8 +149,13 @@
 					>
 						<div class="flex items-center gap-2 mb-2 font-mono text-[11px] text-zinc-500">
 							<span class="font-bold {msg.isError ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}">
-								{agent.handle}
+								{msg.author ?? agent.handle}
 							</span>
+							{#if msg.isPreview}
+								<span class="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-700/80 text-[10px] uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+									Preview
+								</span>
+							{/if}
 							<span>•</span>
 							<span>{msg.timestamp}</span>
 						</div>
@@ -172,7 +201,11 @@
 	<div class="p-4 border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/60">
 		<div class="relative flex items-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus-within:ring-2 focus-within:ring-amber-500/20 focus-within:border-amber-500 transition-all">
 			<textarea
-				bind:value={inputText}
+				bind:value={draft}
+				oninput={() => {
+					localError = null;
+					onClearDraftError?.();
+				}}
 				onkeydown={handleKeyDown}
 				aria-label="Message {agent.handle}"
 				placeholder="Message {agent.handle}... (Enter to send, Shift+Enter for newline)"
@@ -182,7 +215,7 @@
 			<button
 				type="button"
 				onclick={handleSend}
-				disabled={!inputText.trim() || sending}
+				disabled={!draft.trim() || sending}
 				aria-label="Send message"
 				title="Send message"
 				class="m-1.5 p-2 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-40 disabled:hover:bg-amber-500 text-white transition-colors cursor-pointer shrink-0"
@@ -192,6 +225,11 @@
 				</svg>
 			</button>
 		</div>
+		{#if displayedError}
+			<p role="alert" class="mt-2 px-1 text-xs font-mono text-rose-600 dark:text-rose-400">
+				{displayedError}
+			</p>
+		{/if}
 		<div class="flex items-center justify-between text-[11px] text-zinc-400 font-mono mt-2 px-1">
 			<span>Press ⌘K to switch agents or views</span>
 			<span>Local Inference · 0 telemetry</span>

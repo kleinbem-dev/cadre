@@ -415,10 +415,21 @@ class StatusCache:
                 else "Qwen3-8B-Q4_K_M"
             )
 
+        def _model_for_backend(backend: str) -> str:
+            for node in nodes:
+                active = node.get("activeModel")
+                if node.get("backend") == backend and active and active != "idle":
+                    return str(active)
+            if backend == active_backend:
+                return resolved_model
+            if self.default_model and self.configured_backend == backend:
+                return self.default_model
+            return "qwen2.5-coder" if backend == "ollama" else "Qwen3-8B-Q4_K_M"
+
         agents = load_configured_agents(self.agents_file)
         for agent in agents:
             if not agent["model"]:
-                agent["model"] = resolved_model
+                agent["model"] = _model_for_backend(agent["backend"])
 
         return {
             "activeBackend": active_backend,
@@ -685,7 +696,26 @@ def make_handler(
 
             model = payload.get("model")
             if not isinstance(model, str) or not model.strip():
-                model = status["defaultModel"]
+                matching = next(
+                    (
+                        str(n["activeModel"])
+                        for n in status["nodes"]
+                        if n.get("backend") == req_backend
+                        and n.get("activeModel")
+                        and n["activeModel"] != "idle"
+                    ),
+                    "",
+                )
+                if matching:
+                    model = matching
+                elif req_backend == status["activeBackend"]:
+                    model = status["defaultModel"]
+                else:
+                    model = (
+                        "qwen2.5-coder"
+                        if req_backend == "ollama"
+                        else "Qwen3-8B-Q4_K_M"
+                    )
 
             upstream_ep = ollama_ep if req_backend == "ollama" else mesh_ep
             started = time.monotonic()

@@ -71,10 +71,10 @@ nix run github:kleinbem-dev/cadre
 nix run github:kleinbem-dev/cadre -- doctor
 
 # Pair with a specific declarative teammate:
-cadre --agent @reviewer
+nix run github:kleinbem-dev/cadre -- --agent @reviewer
 
 # Run local LLM code review over git changes (via block/review):
-cadre review -- -base main
+nix run github:kleinbem-dev/cadre -- review -- -base main
 
 # Web Dashboard (SvelteKit + local inference telemetry, MCP readiness & chat):
 nix run github:kleinbem-dev/cadre -- web

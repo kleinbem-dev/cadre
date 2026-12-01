@@ -5,7 +5,13 @@ import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { INITIAL_NODES, INITIAL_TEAMMATES, SAMPLE_MESSAGES } from '#lib/data/mock.js';
-import { CadreState, resolveTeammates } from '#lib/state.svelte.js';
+import {
+	buildChatBody,
+	CadreState,
+	MAX_CHAT_BODY_BYTES,
+	MAX_MESSAGE_CHARS,
+	resolveTeammates
+} from '#lib/state.svelte.js';
 import { APP_VERSION, type BackendStatusResponse } from '#lib/types.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -326,5 +332,78 @@ describe('seed teammates, compute nodes, and live state resolution', () => {
 		await store.sendMessage('review HEAD');
 		assert.equal(capturedModel, 'Qwen3-Reviewer-32B');
 		assert.equal(capturedSystemPrompt, 'Audit diffs strictly for SSRF and auth bypasses.');
+		assert.equal(store.messages.at(-1)?.author, '@reviewer');
+	});
+
+	it('resolves omitted models per backend, budgets chat payload bytes, rejects oversized prompts, and preserves drafts', async () => {
+		const meshOnlyStatus: BackendStatusResponse = {
+			activeBackend: 'mesh',
+			configuredBackend: 'auto',
+			defaultModel: 'Qwen3-Mesh-Only',
+			chatEnabled: true,
+			host: 'nixos-nvme',
+			nodes: [
+				{
+					id: 'local-mesh',
+					host: 'nixos-nvme',
+					nodeType: 'gpu-box',
+					backend: 'mesh',
+					activeModel: 'Qwen3-Mesh-Only',
+					vramUsedGb: 0,
+					vramTotalGb: 0,
+					tokensPerSec: 0,
+					latencyMs: 2,
+					status: 'healthy'
+				}
+			],
+			agents: [
+				{
+					id: 'ollama-auto',
+					handle: '@ollama-auto',
+					name: 'Ollama Auto',
+					role: 'Coder',
+					description: 'Uses Ollama.',
+					avatar: '⚡',
+					harness: 'pi-acp',
+					backend: 'ollama',
+					model: '',
+					tools: ['git'],
+					status: 'idle'
+				}
+			]
+		};
+
+		const resolved = resolveTeammates(
+			meshOnlyStatus.agents!,
+			meshOnlyStatus,
+			'live',
+			'ollama-auto',
+			false,
+			true
+		);
+		assert.equal(resolved[0].backend, 'ollama');
+		assert.equal(resolved[0].model, 'qwen2.5-coder');
+
+		const bigHistory = Array.from({ length: 10 }, (_, idx) => ({
+			role: (idx % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+			content: `turn-${idx}-` + 'x'.repeat(32_000)
+		}));
+		const serialized = buildChatBody('mesh', 'Qwen3-Mesh-Only', 'sys', bigHistory);
+		assert.ok(new TextEncoder().encode(serialized).byteLength <= MAX_CHAT_BODY_BYTES);
+		const parsedBody = JSON.parse(serialized) as { messages: Array<{ role: string; content: string }> };
+		assert.equal(parsedBody.messages[0].role, 'system');
+		assert.ok(parsedBody.messages.at(-1)?.content.startsWith('turn-9-'));
+
+		const store = new CadreState();
+		store.draft = 'unsent work in progress';
+		store.setTab('compute');
+		store.setTab('session');
+		assert.equal(store.draft, 'unsent work in progress');
+
+		const beforeCount = store.messages.length;
+		const accepted = await store.sendMessage('a'.repeat(MAX_MESSAGE_CHARS + 1));
+		assert.equal(accepted, false);
+		assert.equal(store.messages.length, beforeCount);
+		assert.match(store.draftError ?? '', /32,768/);
 	});
 });
