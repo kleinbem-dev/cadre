@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    # Ahead-of-nixpkgs packages and pinned nixpkgs PRs (mesh-llm #571722,
+    # Ahead-of-nixpkgs packages and pinned nixpkgs PRs (mesh-llm package #571722,
     # buzz-relay #574877, buzz-app #577918, berd #580616, pi-acp #584498,
     # amp-acp #584499, and Block agent tooling).
     nix-packages.url = "github:kleinbem/nix-packages";
@@ -39,7 +39,7 @@
                 ./modules/nixos/buzz-agents.nix
               ]
               ++ lib.optional (
-                # no-link: fallback for nixpkgs revisions without services/misc/mesh-llm.nix;
+                # Workaround until nixpkgs ships services/misc/mesh-llm.nix (tracking: NixOS/nixpkgs#571722);
                 # remove this guard when nix-packages no longer exports mesh-llm.
                 inputs.nix-packages.nixosModules ? mesh-llm
                 && !(builtins.pathExists "${modulesPath}/services/misc/mesh-llm.nix")

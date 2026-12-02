@@ -29,6 +29,9 @@ export function buildChatBody(
 		start += 1;
 		body = JSON.stringify({ backend, model, messages: [systemMsg, ...history.slice(start)] });
 	}
+	if (utf8Encoder.encode(body).byteLength > maxBytes) {
+		throw new Error(`Chat request exceeds the ${maxBytes.toLocaleString()} byte limit.`);
+	}
 	return body;
 }
 
@@ -72,7 +75,9 @@ export function resolveTeammates(
 				backend,
 				model: hasExplicitModel
 					? t.model
-					: (sameBackend ? status.defaultModel : '') || t.model || fallbackModel,
+					: (sameBackend ? status.defaultModel : '') ||
+						(t.model && t.model !== 'cadre' ? t.model : '') ||
+						fallbackModel,
 				status: isSelectedBusy ? 'busy' : 'idle'
 			};
 		}
@@ -215,6 +220,31 @@ export class CadreState {
 			...(isLiveChat ? {} : { isPreview: true }),
 			timestamp: nowTime()
 		};
+
+		let body: string | null = null;
+		if (isLiveChat) {
+			const history = [...this.messages, userMsg]
+				.filter(
+					(m) =>
+						!m.isPreview &&
+						(m.role === 'user' || (m.role === 'assistant' && !m.isError))
+				)
+				.slice(-16)
+				.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+			const sysContent =
+				agent.systemPrompt ||
+				`You are ${agent.name} (${agent.handle}), ${agent.role}. ${agent.description}`;
+			try {
+				body = buildChatBody(agent.backend, agent.model, sysContent, history);
+			} catch (err) {
+				this.draftError =
+					err instanceof Error
+						? err.message
+						: `Chat request exceeds the ${MAX_CHAT_BODY_BYTES.toLocaleString()} byte limit.`;
+				return false;
+			}
+		}
+
 		this.messages = [...this.messages, userMsg];
 
 		if (this.connectionMode === 'standby') {
@@ -266,25 +296,10 @@ export class CadreState {
 
 		this.sending = true;
 		try {
-			const history = this.messages
-				.filter(
-					(m) =>
-						!m.isPreview &&
-						(m.role === 'user' || (m.role === 'assistant' && !m.isError))
-				)
-				.slice(-16)
-				.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
-
-			const sysContent =
-				agent.systemPrompt ||
-				`You are ${agent.name} (${agent.handle}), ${agent.role}. ${agent.description}`;
-
-			const body = buildChatBody(agent.backend, agent.model, sysContent, history);
-
 			const resp = await fetch('/api/chat', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-				body
+				body: body!
 			});
 
 			const payload = (await resp.json().catch(() => ({}))) as {
