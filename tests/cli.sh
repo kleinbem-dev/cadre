@@ -491,6 +491,31 @@ if [ -n "$SERVER_PY" ]; then
 
   kill -TERM "$pub_pid" 2>/dev/null || true
   wait "$pub_pid" 2>/dev/null || true
+
+  auto_port=$(free_port)
+  unused_ollama_port=$(free_port)
+  python3 "$SERVER_PY" \
+    --host 127.0.0.1 \
+    --port "$auto_port" \
+    --static-dir "$static_stub" \
+    --backend auto \
+    --default-model "Qwen3-Custom-Mesh" \
+    --mesh-url "http://127.0.0.1:$mesh_port" \
+    --ollama-url "http://127.0.0.1:$unused_ollama_port" &
+  auto_pid=$!
+  pids+=("$auto_pid")
+
+  for _ in $(seq 1 30); do
+    curl -fsS "http://127.0.0.1:$auto_port/health" >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+
+  auto_status=$(curl -fsS "http://127.0.0.1:$auto_port/api/status")
+  [ "$(jq -r '.agents[1].model' <<<"$auto_status")" = "qwen2.5-coder" ] ||
+    fail "auto mode with --model leaked mesh model to ollama agent: $auto_status"
+
+  kill -TERM "$auto_pid" 2>/dev/null || true
+  wait "$auto_pid" 2>/dev/null || true
 fi
 
 echo "cli: ok"
