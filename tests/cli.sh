@@ -131,6 +131,13 @@ cat >"$XDG_CONFIG_HOME/cadre/agents.json" <<'JSON'
     "model": "qwen2.5-coder:7b",
     "systemPrompt": "Focus on security invariants.",
     "tools": ["git", "review"]
+  },
+  {
+    "id": "ollama-auto",
+    "handle": "@ollama-auto",
+    "name": "Ollama Auto",
+    "backend": "ollama",
+    "model": ""
   }
 ]
 JSON
@@ -416,6 +423,7 @@ status_json=$(curl -fsS "http://127.0.0.1:$web_port/api/status")
 [ "$(jq -r '.defaultModel' <<<"$status_json")" = "Qwen3-Test-4B" ] || fail "unexpected defaultModel: $status_json"
 [ "$(jq -r '.chatEnabled' <<<"$status_json")" = "true" ] || fail "expected chatEnabled=true on loopback"
 [ "$(jq -r '.agents[0].handle' <<<"$status_json")" = "@reviewer" ] || fail "expected @reviewer in /api/status: $status_json"
+[ "$(jq -r '.agents[1].model' <<<"$status_json")" = "qwen2.5-coder" ] || fail "ollama agent with omitted model inherited mesh model: $status_json"
 [ "$(jq -r '.extensions[0].name' <<<"$status_json")" = "Memory Vault" ] || fail "expected Memory Vault extension: $status_json"
 [ "$(jq -r '.extensions[0].enabled' <<<"$status_json")" = "true" ] || fail "expected Memory Vault enabled=true: $status_json"
 [ "$(jq -r '.extensions[1].name' <<<"$status_json")" = "Legacy Tool #1" ] || fail "expected quoted # preserved in Legacy Tool #1: $status_json"
@@ -471,6 +479,7 @@ if [ -n "$SERVER_PY" ]; then
 
   pub_status=$(curl -fsS "http://127.0.0.1:$pub_port/api/status")
   [ "$(jq -r '.activeBackend' <<<"$pub_status")" = "ollama" ] || fail "expected ollama activeBackend: $pub_status"
+  [ "$(jq -r '.agents[1].model' <<<"$pub_status")" = "qwen2.5-coder:7b" ] || fail "expected ollama-auto to resolve live ollama model: $pub_status"
   [ "$(jq -r '.nodes[0].vramUsedGb' <<<"$pub_status")" = "5" ] || [ "$(jq -r '.nodes[0].vramUsedGb' <<<"$pub_status")" = "5.0" ] ||
     fail "expected 5GB VRAM from /api/ps: $pub_status"
   [ "$(jq -r '.chatEnabled' <<<"$pub_status")" = "false" ] || fail "expected chatEnabled=false on 0.0.0.0 without flag"
@@ -482,6 +491,31 @@ if [ -n "$SERVER_PY" ]; then
 
   kill -TERM "$pub_pid" 2>/dev/null || true
   wait "$pub_pid" 2>/dev/null || true
+
+  auto_port=$(free_port)
+  unused_ollama_port=$(free_port)
+  python3 "$SERVER_PY" \
+    --host 127.0.0.1 \
+    --port "$auto_port" \
+    --static-dir "$static_stub" \
+    --backend auto \
+    --default-model "Qwen3-Custom-Mesh" \
+    --mesh-url "http://127.0.0.1:$mesh_port" \
+    --ollama-url "http://127.0.0.1:$unused_ollama_port" &
+  auto_pid=$!
+  pids+=("$auto_pid")
+
+  for _ in $(seq 1 30); do
+    curl -fsS "http://127.0.0.1:$auto_port/health" >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+
+  auto_status=$(curl -fsS "http://127.0.0.1:$auto_port/api/status")
+  [ "$(jq -r '.agents[1].model' <<<"$auto_status")" = "qwen2.5-coder" ] ||
+    fail "auto mode with --model leaked mesh model to ollama agent: $auto_status"
+
+  kill -TERM "$auto_pid" 2>/dev/null || true
+  wait "$auto_pid" 2>/dev/null || true
 fi
 
 echo "cli: ok"

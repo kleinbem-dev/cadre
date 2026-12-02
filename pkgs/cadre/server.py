@@ -415,14 +415,30 @@ class StatusCache:
                 else "Qwen3-8B-Q4_K_M"
             )
 
+        def _model_for_backend(backend: str) -> str:
+            if backend == active_backend:
+                return resolved_model
+            for node in nodes:
+                active = node.get("activeModel")
+                if node.get("backend") == backend and active and active != "idle":
+                    return str(active)
+            for node in nodes:
+                served = node.get("models") or []
+                if node.get("backend") == backend and served:
+                    return str(served[0])
+            if self.default_model and self.configured_backend == backend:
+                return self.default_model
+            return "qwen2.5-coder" if backend == "ollama" else "Qwen3-8B-Q4_K_M"
+
         agents = load_configured_agents(self.agents_file)
         for agent in agents:
             if not agent["model"]:
-                agent["model"] = resolved_model
+                agent["model"] = _model_for_backend(agent["backend"])
 
         return {
             "activeBackend": active_backend,
             "configuredBackend": self.configured_backend,
+            "configuredModel": self.default_model,
             "defaultModel": resolved_model,
             "chatEnabled": self.chat_enabled,
             "host": self.hostname,
@@ -685,7 +701,43 @@ def make_handler(
 
             model = payload.get("model")
             if not isinstance(model, str) or not model.strip():
-                model = status["defaultModel"]
+                if req_backend == status["activeBackend"]:
+                    model = status["defaultModel"]
+                else:
+                    matching = next(
+                        (
+                            str(n["activeModel"])
+                            for n in status["nodes"]
+                            if n.get("backend") == req_backend
+                            and n.get("activeModel")
+                            and n["activeModel"] != "idle"
+                        ),
+                        "",
+                    )
+                    if matching:
+                        model = matching
+                    else:
+                        served_first = next(
+                            (
+                                str(n["models"][0])
+                                for n in status["nodes"]
+                                if n.get("backend") == req_backend and n.get("models")
+                            ),
+                            "",
+                        )
+                        if served_first:
+                            model = served_first
+                        elif (
+                            status.get("configuredModel")
+                            and status["configuredBackend"] == req_backend
+                        ):
+                            model = status["configuredModel"]
+                        else:
+                            model = (
+                                "qwen2.5-coder"
+                                if req_backend == "ollama"
+                                else "Qwen3-8B-Q4_K_M"
+                            )
 
             upstream_ep = ollama_ep if req_backend == "ollama" else mesh_ep
             started = time.monotonic()

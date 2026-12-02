@@ -44,12 +44,15 @@
 			<SessionView
 				agent={cadre.activeAgent}
 				messages={cadre.messages}
+				bind:draft={cadre.draft}
+				draftError={cadre.draftError}
 				sending={cadre.sending}
 				connectionMode={cadre.connectionMode}
 				chatEnabled={cadre.chatEnabled}
-				onSendMessage={(text) => {
-					void cadre.sendMessage(text);
+				onClearDraftError={() => {
+					cadre.draftError = null;
 				}}
+				onSendMessage={(text) => cadre.sendMessage(text)}
 			/>
 		</div>
 	{:else if cadre.activeTab === 'teammates'}

@@ -10,6 +10,31 @@ import type {
 	TabId
 } from './types.js';
 
+export const MAX_MESSAGE_CHARS = 32_768;
+export const MAX_CHAT_BODY_BYTES = 262_144;
+
+const utf8Encoder = new TextEncoder();
+
+export function buildChatBody(
+	backend: 'mesh' | 'ollama',
+	model: string,
+	sysContent: string,
+	history: Array<{ role: 'user' | 'assistant'; content: string }>,
+	maxBytes = MAX_CHAT_BODY_BYTES
+): string {
+	const systemMsg = { role: 'system' as const, content: sysContent };
+	let start = 0;
+	let body = JSON.stringify({ backend, model, messages: [systemMsg, ...history] });
+	while (start < history.length - 1 && utf8Encoder.encode(body).byteLength > maxBytes) {
+		start += 1;
+		body = JSON.stringify({ backend, model, messages: [systemMsg, ...history.slice(start)] });
+	}
+	if (utf8Encoder.encode(body).byteLength > maxBytes) {
+		throw new Error(`Chat request exceeds the ${maxBytes.toLocaleString()} byte limit.`);
+	}
+	return body;
+}
+
 export function resolveTeammates(
 	base: AgentTeammate[],
 	status: BackendStatusResponse | null,
@@ -42,10 +67,17 @@ export function resolveTeammates(
 			};
 		}
 		if (status.activeBackend === 'mesh' || status.activeBackend === 'ollama') {
+			const backend = useConfigured ? t.backend : status.activeBackend;
+			const sameBackend = backend === status.activeBackend;
+			const fallbackModel = backend === 'ollama' ? 'qwen2.5-coder' : 'Qwen3-8B-Q4_K_M';
 			return {
 				...t,
-				backend: useConfigured ? t.backend : status.activeBackend,
-				model: hasExplicitModel ? t.model : status.defaultModel || t.model,
+				backend,
+				model: hasExplicitModel
+					? t.model
+					: (sameBackend ? status.defaultModel : '') ||
+						(t.model && t.model !== 'cadre' ? t.model : '') ||
+						fallbackModel,
 				status: isSelectedBusy ? 'busy' : 'idle'
 			};
 		}
@@ -62,6 +94,8 @@ export class CadreState {
 	commandPaletteOpen = $state(false);
 	selectedAgentId = $state('cadre-core');
 	messages = $state<ChatMessage[]>(SAMPLE_MESSAGES);
+	draft = $state('');
+	draftError = $state<string | null>(null);
 	sending = $state(false);
 	refreshing = $state(false);
 	connectionMode = $state<ConnectionMode>('checking');
@@ -167,9 +201,15 @@ export class CadreState {
 		}
 	}
 
-	async sendMessage(rawText: string): Promise<void> {
+	async sendMessage(rawText: string): Promise<boolean> {
 		const text = rawText.trim();
-		if (!text || this.sending) return;
+		if (!text || this.sending) return false;
+
+		if (text.length > MAX_MESSAGE_CHARS) {
+			this.draftError = `Prompt exceeds the ${MAX_MESSAGE_CHARS.toLocaleString()} character limit (${text.length.toLocaleString()} characters).`;
+			return false;
+		}
+		this.draftError = null;
 
 		const agent = this.activeAgent;
 		const isLiveChat = this.connectionMode === 'live' && Boolean(this.status?.chatEnabled);
@@ -180,7 +220,33 @@ export class CadreState {
 			...(isLiveChat ? {} : { isPreview: true }),
 			timestamp: nowTime()
 		};
+
+		let body: string | null = null;
+		if (isLiveChat) {
+			const history = [...this.messages, userMsg]
+				.filter(
+					(m) =>
+						!m.isPreview &&
+						(m.role === 'user' || (m.role === 'assistant' && !m.isError))
+				)
+				.slice(-16)
+				.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+			const sysContent =
+				agent.systemPrompt ||
+				`You are ${agent.name} (${agent.handle}), ${agent.role}. ${agent.description}`;
+			try {
+				body = buildChatBody(agent.backend, agent.model, sysContent, history);
+			} catch (err) {
+				this.draftError =
+					err instanceof Error
+						? err.message
+						: `Chat request exceeds the ${MAX_CHAT_BODY_BYTES.toLocaleString()} byte limit.`;
+				return false;
+			}
+		}
+
 		this.messages = [...this.messages, userMsg];
+		this.draft = '';
 
 		if (this.connectionMode === 'standby') {
 			this.messages = [
@@ -188,13 +254,14 @@ export class CadreState {
 				{
 					id: `msg-${++this.#msgSeq}`,
 					role: 'assistant',
+					author: agent.handle,
 					isError: true,
 					content:
 						"Local inference is in standby (no active MeshLLM or Ollama model detected). Start your node with 'cadre serve' and refresh.",
 					timestamp: nowTime()
 				}
 			];
-			return;
+			return true;
 		}
 
 		if (this.connectionMode === 'live' && this.status && !this.status.chatEnabled) {
@@ -203,13 +270,14 @@ export class CadreState {
 				{
 					id: `msg-${++this.#msgSeq}`,
 					role: 'assistant',
+					author: agent.handle,
 					isError: true,
 					content:
 						"Chat proxy is disabled on non-loopback listeners. Run 'cadre web' locally on 127.0.0.1 or enable services.cadre.web.enableChatProxy.",
 					timestamp: nowTime()
 				}
 			];
-			return;
+			return true;
 		}
 
 		if (this.connectionMode !== 'live') {
@@ -218,43 +286,21 @@ export class CadreState {
 				{
 					id: `msg-${++this.#msgSeq}`,
 					role: 'assistant',
+					author: agent.handle,
 					isPreview: true,
 					content: `[Preview mode — run 'cadre web' to connect ${agent.handle} to local MeshLLM or Ollama inference.]`,
 					timestamp: nowTime()
 				}
 			];
-			return;
+			return true;
 		}
 
 		this.sending = true;
 		try {
-			const history = this.messages
-				.filter(
-					(m) =>
-						!m.isPreview &&
-						(m.role === 'user' || (m.role === 'assistant' && !m.isError))
-				)
-				.slice(-16)
-				.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
-
-			const sysContent =
-				agent.systemPrompt ||
-				`You are ${agent.name} (${agent.handle}), ${agent.role}. ${agent.description}`;
-
 			const resp = await fetch('/api/chat', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-				body: JSON.stringify({
-					backend: agent.backend,
-					model: agent.model,
-					messages: [
-						{
-							role: 'system',
-							content: sysContent
-						},
-						...history
-					]
-				})
+				body: body!
 			});
 
 			const payload = (await resp.json().catch(() => ({}))) as {
@@ -267,12 +313,13 @@ export class CadreState {
 					{
 						id: `msg-${++this.#msgSeq}`,
 						role: 'assistant',
+						author: agent.handle,
 						isError: true,
 						content: payload.error || `Local inference request failed (HTTP ${resp.status}).`,
 						timestamp: nowTime()
 					}
 				];
-				return;
+				return true;
 			}
 
 			this.messages = [
@@ -280,21 +327,25 @@ export class CadreState {
 				{
 					id: `msg-${++this.#msgSeq}`,
 					role: 'assistant',
+					author: agent.handle,
 					content: payload.reply || '(empty response)',
 					timestamp: nowTime()
 				}
 			];
+			return true;
 		} catch (err) {
 			this.messages = [
 				...this.messages,
 				{
 					id: `msg-${++this.#msgSeq}`,
 					role: 'assistant',
+					author: agent.handle,
 					isError: true,
 					content: `Failed to reach local Cadre server: ${err instanceof Error ? err.message : String(err)}`,
 					timestamp: nowTime()
 				}
 			];
+			return true;
 		} finally {
 			this.sending = false;
 		}

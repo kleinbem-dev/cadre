@@ -104,6 +104,7 @@ export const SAMPLE_MESSAGES: ChatMessage[] = [
 	{
 		id: 'msg-3',
 		role: 'assistant',
+		author: '@cadre',
 		isPreview: true,
 		content:
 			'I verified `@kleinbem/web-config`. The package now exports both `<StatusDot />` and `<CommandPalette />` with complete TypeScript definitions and Tailwind v4 `@source` registration.',
