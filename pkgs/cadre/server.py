@@ -426,7 +426,7 @@ class StatusCache:
                 served = node.get("models") or []
                 if node.get("backend") == backend and served:
                     return str(served[0])
-            if self.default_model and self.configured_backend == backend:
+            if self.default_model and self.configured_backend in (backend, "auto"):
                 return self.default_model
             return "qwen2.5-coder" if backend == "ollama" else "Qwen3-8B-Q4_K_M"
 
@@ -438,6 +438,7 @@ class StatusCache:
         return {
             "activeBackend": active_backend,
             "configuredBackend": self.configured_backend,
+            "configuredModel": self.default_model,
             "defaultModel": resolved_model,
             "chatEnabled": self.chat_enabled,
             "host": self.hostname,
@@ -726,11 +727,10 @@ def make_handler(
                         )
                         if served_first:
                             model = served_first
-                        elif (
-                            status["configuredBackend"] == req_backend
-                            and status["activeBackend"] == "standby"
-                        ):
-                            model = status["defaultModel"]
+                        elif status.get("configuredModel") and status[
+                            "configuredBackend"
+                        ] in (req_backend, "auto"):
+                            model = status["configuredModel"]
                         else:
                             model = (
                                 "qwen2.5-coder"
