@@ -54,8 +54,7 @@
 		}
 		localError = null;
 		onClearDraftError?.();
-		const accepted = await onSendMessage(text);
-		if (accepted !== false) draft = '';
+		await onSendMessage(text);
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {

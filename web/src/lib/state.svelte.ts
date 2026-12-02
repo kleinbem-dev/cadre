@@ -246,6 +246,7 @@ export class CadreState {
 		}
 
 		this.messages = [...this.messages, userMsg];
+		this.draft = '';
 
 		if (this.connectionMode === 'standby') {
 			this.messages = [
