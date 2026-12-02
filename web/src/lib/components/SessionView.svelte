@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { AgentTeammate, ChatMessage, ConnectionMode } from '../types.js';
-	import { MAX_MESSAGE_CHARS } from '../state.svelte.js';
 	import StatusDot from '@kleinbem/web-config/components/StatusDot';
 
 	let {
@@ -48,10 +47,6 @@
 	async function handleSend() {
 		const text = draft.trim();
 		if (!text || sending) return;
-		if (text.length > MAX_MESSAGE_CHARS) {
-			localError = `Prompt exceeds the ${MAX_MESSAGE_CHARS.toLocaleString()} character limit (${text.length.toLocaleString()} characters).`;
-			return;
-		}
 		localError = null;
 		onClearDraftError?.();
 		await onSendMessage(text);

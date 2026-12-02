@@ -39,7 +39,7 @@
                 ./modules/nixos/buzz-agents.nix
               ]
               ++ lib.optional (
-                # Workaround until nixpkgs ships services/misc/mesh-llm.nix (tracking: kleinbem-dev/cadre#52);
+                # Workaround until nixpkgs ships services/misc/mesh-llm.nix (tracking: kleinbem-dev/cadre#59);
                 # remove this guard when nix-packages no longer exports mesh-llm.
                 inputs.nix-packages.nixosModules ? mesh-llm
                 && !(builtins.pathExists "${modulesPath}/services/misc/mesh-llm.nix")

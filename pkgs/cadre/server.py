@@ -726,7 +726,10 @@ def make_handler(
                         )
                         if served_first:
                             model = served_first
-                        elif status["configuredBackend"] == req_backend:
+                        elif (
+                            status["configuredBackend"] == req_backend
+                            and status["activeBackend"] == "standby"
+                        ):
                             model = status["defaultModel"]
                         else:
                             model = (
