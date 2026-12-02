@@ -21,7 +21,7 @@
 		sending?: boolean;
 		connectionMode?: ConnectionMode;
 		chatEnabled?: boolean;
-		onSendMessage: (text: string) => void;
+		onSendMessage: (text: string) => boolean | void | Promise<boolean | void>;
 		onClearDraftError?: () => void;
 	} = $props();
 
@@ -45,7 +45,7 @@
 				: 'unknown'
 	);
 
-	function handleSend() {
+	async function handleSend() {
 		const text = draft.trim();
 		if (!text || sending) return;
 		if (text.length > MAX_MESSAGE_CHARS) {
@@ -54,8 +54,8 @@
 		}
 		localError = null;
 		onClearDraftError?.();
-		draft = '';
-		onSendMessage(text);
+		const accepted = await onSendMessage(text);
+		if (accepted !== false) draft = '';
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {

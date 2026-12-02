@@ -52,9 +52,7 @@
 				onClearDraftError={() => {
 					cadre.draftError = null;
 				}}
-				onSendMessage={(text) => {
-					void cadre.sendMessage(text);
-				}}
+				onSendMessage={(text) => cadre.sendMessage(text)}
 			/>
 		</div>
 	{:else if cadre.activeTab === 'teammates'}
