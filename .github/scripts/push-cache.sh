@@ -23,7 +23,8 @@ fi
 : "${CACHE_SIGNING_KEY:?CACHE_SIGNING_KEY is not set}"
 : "${AWS_ACCESS_KEY_ID:?AWS_ACCESS_KEY_ID is not set}"
 : "${AWS_SECRET_ACCESS_KEY:?AWS_SECRET_ACCESS_KEY is not set}"
-project=${CACHE_PROJECT:-${GITHUB_REPOSITORY#*/}}
+project=${CACHE_PROJECT:-${GITHUB_REPOSITORY:+${GITHUB_REPOSITORY#*/}}}
+: "${project:?CACHE_PROJECT or GITHUB_REPOSITORY must be set}"
 limit_bytes=$((8 * 1024 * 1024 * 1024))
 # Ask the bucket, not Nix's local memory of it: objects get deleted below.
 export NIX_CONFIG="narinfo-cache-positive-ttl = 0
