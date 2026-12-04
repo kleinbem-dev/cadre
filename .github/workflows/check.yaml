@@ -38,8 +38,11 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.CACHE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CACHE_SECRET_ACCESS_KEY }}
         run: |
-          mapfile -t pkgs < <(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames |
-            jq -r '.[] | select(test("-(cuda|rocm)$") or . == "default" | not) | ".#\(.)"')
+          set -euo pipefail
+          names=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames)
+          mapfile -t pkgs < <(jq -r '.[] | select(test("-(cuda|rocm)$") or . == "default" | not) | ".#\(.)"' <<<"$names")
+          wait "$!"
+          [ "${#pkgs[@]}" -gt 0 ] || { echo "no packages selected" >&2; exit 1; }
           nix shell --inputs-from . nixpkgs#awscli2 --command .github/scripts/push-cache.sh "${pkgs[@]}"
 
   # push-cache.sh deletes from a bucket other projects share: run it against a
