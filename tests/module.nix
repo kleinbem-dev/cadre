@@ -198,8 +198,8 @@ let
     nixosOllamaNoAuto.config.systemd.units."ollama-model-loader.service".unit;
 in
 pkgs.runCommand "cadre-module" { } ''
-  grep -q -- '--join-file %d/join' ${unit}/mesh-llm.service
-  grep -q 'LoadCredential=join:/run/secrets/cadre-join' ${unit}/mesh-llm.service
+  grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
+  grep -q 'LoadCredential=join-token:/run/secrets/cadre-join' ${unit}/mesh-llm.service
   grep -q -- '--test-extra-arg' ${unit}/mesh-llm.service
   grep -q 'WantedBy=multi-user.target' ${unit}/mesh-llm.service
 
