@@ -123,6 +123,7 @@ let
   };
 
   node = pkgs.writeShellScript "cadre-mesh-node" ''
+    set -euo pipefail
     ${lib.getExe' pkgs.coreutils "install"} -D -m 0600 ${configFile} "$HOME/.mesh-llm/config.toml"
     exec ${
       lib.escapeShellArgs (
