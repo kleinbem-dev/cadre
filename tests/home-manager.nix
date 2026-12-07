@@ -132,6 +132,7 @@ pkgs.runCommand "cadre-home-manager" { } ''
   unit=${files}/home-files/.config/systemd/user/mesh-llm.service
   grep -q 'WantedBy=default.target' $unit
   node=$(sed -n 's/^ExecStart=//p' $unit)
+  grep -q 'set -euo pipefail' $node
   grep -q -- '--join-file /run/user/1000/cadre-join' $node
   grep -q -- '--hm-extra-flag' $node
   grep -q 'Qwen3-8B-Q4_K_M' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $node)
