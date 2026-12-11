@@ -8,8 +8,20 @@ CADRE_SCRIPT="${2:-}"
 SERVER_PY="${3:-}"
 
 work=$(mktemp -d)
+ephem_pid_file="$work/ephem-mesh.pid"
 pids=()
 cleanup() {
+  if [ -f "$ephem_pid_file" ]; then
+    ephem_cleanup_pid=$(cat "$ephem_pid_file" 2>/dev/null || true)
+    if [ -n "$ephem_cleanup_pid" ] && kill -0 "$ephem_cleanup_pid" 2>/dev/null; then
+      kill "$ephem_cleanup_pid" 2>/dev/null || true
+      for _ in $(seq 1 10); do
+        kill -0 "$ephem_cleanup_pid" 2>/dev/null || break
+        sleep 0.05
+      done
+      kill -9 "$ephem_cleanup_pid" 2>/dev/null || true
+    fi
+  fi
   for pid in "${pids[@]:-}"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
@@ -33,6 +45,7 @@ free_port() {
 export HOME="$work/home"
 export XDG_CONFIG_HOME="$work/config"
 export XDG_STATE_HOME="$work/state"
+export CADRE_AGENTS_FILE="$XDG_CONFIG_HOME/cadre/agents.json"
 export CADRE_NO_OPEN=1
 stubs="$work/stubs"
 bash_bin=$(command -v bash)
@@ -344,7 +357,6 @@ if [ -n "$CADRE_SCRIPT" ]; then
 
   # Ephemeral MeshLLM spawn & cleanup: starts daemon on free port and kills it on exit.
   ephem_port=$(free_port)
-  ephem_pid_file="$work/ephem-mesh.pid"
   cat >"$stubs/mesh-llm" <<EOF
 #!$bash_bin
 printf '%s\n' "\$*" >"$work/mesh-args.txt"

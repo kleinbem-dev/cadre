@@ -212,7 +212,7 @@ in
         {
           enable = true;
           inherit (cfg) package meshPort openFirewall;
-          settings = lib.mkIf (cfg.models != [ ]) {
+          settings = {
             version = 1;
             models = map (model: { inherit model; }) cfg.models;
           };
@@ -241,75 +241,87 @@ in
       cfg.web.port
     ];
 
-    systemd.services = {
-      ollama.wantedBy = lib.mkIf (cfg.backend == "ollama" && !cfg.autoStart) (lib.mkForce [ ]);
-      ollama-model-loader.wantedBy = lib.mkIf (cfg.backend == "ollama" && !cfg.autoStart) (
-        lib.mkForce [ ]
-      );
-
-      mesh-llm = lib.mkIf (cfg.backend == "mesh") {
-        wantedBy = lib.mkIf (!cfg.autoStart) (lib.mkForce [ ]);
-        serviceConfig.LoadCredential = lib.mkIf (!hasJoinTokenFile && cfg.joinFile != null) [
-          "join:${cfg.joinFile}"
-        ];
-      };
-
-      cadre-web = lib.mkIf cfg.web.enable {
-        description = "Cadre web dashboard";
-        after = [ "network.target" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          ExecStart = lib.escapeShellArgs (
-            [
-              (lib.getExe pkgs.python3)
-              "${cadrePkg}/libexec/cadre/server.py"
-              "--host"
-              cfg.web.listenAddress
-              "--port"
-              (toString cfg.web.port)
-              "--static-dir"
-              "${cfg.web.package}"
-              "--backend"
-              cfg.backend
-            ]
-            ++ lib.optional (cfg.models != [ ]) "--default-model=${builtins.head cfg.models}"
-            ++ lib.optional (cfg.agents != { }) "--agents-file=${agentsJson}"
-            ++ lib.optional cfg.web.enableChatProxy "--enable-chat-proxy"
-          );
-          Restart = "on-failure";
-          RestartSec = 5;
-          DynamicUser = true;
-          UMask = "0077";
-          CapabilityBoundingSet = "";
-          LockPersonality = true;
-          NoNewPrivileges = true;
-          PrivateDevices = true;
-          PrivateTmp = true;
-          ProtectClock = true;
-          ProtectControlGroups = true;
-          ProtectHome = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          ProtectKernelModules = true;
-          ProtectKernelTunables = true;
-          ProtectProc = "invisible";
-          ProtectSystem = "strict";
-          RestrictAddressFamilies = [
-            "AF_INET"
-            "AF_INET6"
-            "AF_UNIX"
-          ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged"
+    systemd.services = lib.mkMerge [
+      (lib.mkIf (cfg.backend == "ollama" && !cfg.autoStart) {
+        ollama.wantedBy = lib.mkForce [ ];
+      })
+      (lib.mkIf
+        (
+          cfg.backend == "ollama"
+          && !cfg.autoStart
+          && (config.services.ollama.loadModels != [ ] || config.services.ollama.syncModels)
+        )
+        {
+          ollama-model-loader.wantedBy = lib.mkForce [ "ollama.service" ];
+        }
+      )
+      (lib.mkIf (cfg.backend == "mesh") {
+        mesh-llm = {
+          wantedBy = lib.mkIf (!cfg.autoStart) (lib.mkForce [ ]);
+          serviceConfig.LoadCredential = lib.mkIf (!hasJoinTokenFile && cfg.joinFile != null) [
+            "join:${cfg.joinFile}"
           ];
         };
-      };
-    };
+      })
+      (lib.mkIf cfg.web.enable {
+        cadre-web = {
+          description = "Cadre web dashboard";
+          after = [ "network.target" ];
+          wantedBy = [ "multi-user.target" ];
+          path = lib.unique (agentHarnessPkgs ++ lib.optional cfg.goose.enable pkgs.goose-cli);
+          serviceConfig = {
+            ExecStart = lib.escapeShellArgs (
+              [
+                (lib.getExe pkgs.python3)
+                "${cadrePkg}/libexec/cadre/server.py"
+                "--host"
+                cfg.web.listenAddress
+                "--port"
+                (toString cfg.web.port)
+                "--static-dir"
+                "${cfg.web.package}"
+                "--backend"
+                cfg.backend
+              ]
+              ++ lib.optional (cfg.models != [ ]) "--default-model=${builtins.head cfg.models}"
+              ++ lib.optional (cfg.agents != { }) "--agents-file=${agentsJson}"
+              ++ lib.optional cfg.web.enableChatProxy "--enable-chat-proxy"
+            );
+            Restart = "on-failure";
+            RestartSec = 5;
+            DynamicUser = true;
+            UMask = "0077";
+            CapabilityBoundingSet = "";
+            LockPersonality = true;
+            NoNewPrivileges = true;
+            PrivateDevices = true;
+            PrivateTmp = true;
+            ProtectClock = true;
+            ProtectControlGroups = true;
+            ProtectHome = true;
+            ProtectHostname = true;
+            ProtectKernelLogs = true;
+            ProtectKernelModules = true;
+            ProtectKernelTunables = true;
+            ProtectProc = "invisible";
+            ProtectSystem = "strict";
+            RestrictAddressFamilies = [
+              "AF_INET"
+              "AF_INET6"
+              "AF_UNIX"
+            ];
+            RestrictNamespaces = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            SystemCallArchitectures = "native";
+            SystemCallFilter = [
+              "@system-service"
+              "~@privileged"
+            ];
+          };
+        };
+      })
+    ];
 
     environment = lib.mkMerge [
       (lib.mkIf (cfg.agents != { }) {

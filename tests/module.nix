@@ -196,6 +196,23 @@ let
   ollamaNoAutoUnit = nixosOllamaNoAuto.config.systemd.units."ollama.service".unit;
   ollamaModelLoaderNoAutoUnit =
     nixosOllamaNoAuto.config.systemd.units."ollama-model-loader.service".unit;
+
+  nixosOllamaEmptyNoAuto = pkgs.nixos {
+    imports = [ module ];
+    services.cadre = {
+      enable = true;
+      backend = "ollama";
+      models = [ ];
+      autoStart = false;
+    };
+    boot.loader.grub.enable = false;
+    documentation.enable = false;
+    fileSystems."/" = {
+      device = "none";
+      fsType = "tmpfs";
+    };
+    system.stateVersion = "26.05";
+  };
 in
 pkgs.runCommand "cadre-module" { } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
@@ -238,6 +255,8 @@ pkgs.runCommand "cadre-module" { } ''
   grep -q '8384' ${webUnit}/cadre-web.service
   grep -q -- '--agents-file=' ${webUnit}/cadre-web.service
   grep -q -- '--enable-chat-proxy' ${webUnit}/cadre-web.service
+  grep -q 'goose' ${webUnit}/cadre-web.service
+  grep -q 'pi-acp' ${webUnit}/cadre-web.service
   grep -q 'DynamicUser=true' ${webUnit}/cadre-web.service
   grep -q 'UMask=0077' ${webUnit}/cadre-web.service
 
@@ -271,11 +290,13 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/berd
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
 
-  # autoStart = false: no WantedBy in unit
+  # autoStart = false (with empty models): no WantedBy in unit, and preStart still writes empty models list
   if grep -q 'WantedBy=' ${noAutoUnit}/mesh-llm.service; then
     echo "Expected no WantedBy in mesh-llm service when autoStart is false" >&2
     exit 1
   fi
+  noAutoPreStart=$(sed -n 's/^ExecStartPre=//p' ${noAutoUnit}/mesh-llm.service)
+  grep -Eq 'models = \[ *\]' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' "$noAutoPreStart")
 
   # Ollama backend: enables services.ollama, no mesh-llm unit or mesh-llm binary in wrapper
   test "${if nixosOllama.config.services.ollama.enable then "1" else "0"}" = "1"
@@ -285,14 +306,18 @@ pkgs.runCommand "cadre-module" { } ''
     exit 1
   fi
 
-  # Ollama backend with autoStart = false: no WantedBy in ollama or ollama-model-loader
+  # Ollama backend with autoStart = false: no WantedBy in ollama; model loader stays attached to ollama.service only
   if grep -q 'WantedBy=' ${ollamaNoAutoUnit}/ollama.service; then
     echo "Expected no WantedBy in ollama service when autoStart is false" >&2
     exit 1
   fi
-  if grep -q 'WantedBy=' ${ollamaModelLoaderNoAutoUnit}/ollama-model-loader.service; then
-    echo "Expected no WantedBy in ollama-model-loader service when autoStart is false" >&2
+  grep -q '^WantedBy=ollama.service$' ${ollamaModelLoaderNoAutoUnit}/ollama-model-loader.service
+  if grep -q 'multi-user.target' ${ollamaModelLoaderNoAutoUnit}/ollama-model-loader.service; then
+    echo "Expected no multi-user.target WantedBy in ollama-model-loader service when autoStart is false" >&2
     exit 1
   fi
+  test "${
+    if (nixosOllamaEmptyNoAuto.config.systemd.units ? "ollama-model-loader.service") then "1" else "0"
+  }" = "0"
   touch $out
 ''
