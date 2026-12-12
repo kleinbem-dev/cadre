@@ -16,6 +16,8 @@
 let
   cfg = config.services.cadre;
   hasJoinTokenFile = options.services.mesh-llm ? joinTokenFile;
+  # A startup model given as `--model X` or `--model=X` in extraArgs instead of models.
+  hasCliModel = lib.any (a: a == "--model" || lib.hasPrefix "--model=" a) cfg.extraArgs;
   agentsLib = import ../shared/agents.nix { inherit lib; };
 
   cadrePkg = pkgs.cadre.override {
@@ -212,10 +214,18 @@ in
         {
           enable = true;
           inherit (cfg) package meshPort openFirewall;
-          settings = lib.mkIf (cfg.models != [ ]) {
-            version = 1;
-            models = map (model: { inherit model; }) cfg.models;
-          };
+          # Without a startup model, config.toml stays MeshLLM's, so console changes persist.
+          settings = lib.mkIf (cfg.models != [ ] || hasCliModel) (
+            {
+              version = 1;
+              # Exit when a startup model fails to load, so Restart= retries it. The default
+              # (best_effort) keeps the node up in standby with no model, and nothing retries.
+              runtime.startup_failure_policy = lib.mkDefault "fail_fast";
+            }
+            // lib.optionalAttrs (cfg.models != [ ]) {
+              models = map (model: { inherit model; }) cfg.models;
+            }
+          );
         }
         // (
           if hasJoinTokenFile then
