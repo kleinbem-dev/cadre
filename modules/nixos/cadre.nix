@@ -215,6 +215,9 @@ in
           settings = lib.mkIf (cfg.models != [ ]) {
             version = 1;
             models = map (model: { inherit model; }) cfg.models;
+            # Exit when a startup model fails to load, so Restart= retries it. The default
+            # (best_effort) keeps the node up in standby with no model, and nothing retries.
+            runtime.startup_failure_policy = lib.mkDefault "fail_fast";
           };
         }
         // (

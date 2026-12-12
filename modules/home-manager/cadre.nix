@@ -34,6 +34,9 @@ let
   configFile = (pkgs.formats.toml { }).generate "mesh-llm-config.toml" {
     version = 1;
     models = map (model: { inherit model; }) cfg.models;
+    # Exit when a startup model fails to load, so the service manager retries it. The
+    # default (best_effort) keeps the node up in standby with no model.
+    runtime.startup_failure_policy = "fail_fast";
   };
 
   baseUrl =
@@ -332,6 +335,8 @@ in
             RunAtLoad = cfg.autoStart;
             KeepAlive = {
               Crashed = true;
+              # fail_fast exits non-zero on a failed startup load; restart then too.
+              SuccessfulExit = false;
             };
             StandardOutPath = "${config.home.homeDirectory}/Library/Logs/mesh-llm.log";
             StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/mesh-llm.log";

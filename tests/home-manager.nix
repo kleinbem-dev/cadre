@@ -135,6 +135,7 @@ pkgs.runCommand "cadre-home-manager" { } ''
   grep -q -- '--join-file /run/user/1000/cadre-join' $node
   grep -q -- '--hm-extra-flag' $node
   grep -q 'Qwen3-8B-Q4_K_M' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $node)
+  grep -q 'startup_failure_policy = "fail_fast"' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $node)
   test -x ${files}/home-path/bin/cadre
   # Verify our `cadre` CLI is installed, never nixpkgs' Ruby gem `cadre-1.0.4`.
   test "$(${files}/home-path/bin/cadre --version)" = "cadre 0.1.0"

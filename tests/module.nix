@@ -202,6 +202,8 @@ pkgs.runCommand "cadre-module" { } ''
   grep -q 'LoadCredential=join-token:/run/secrets/cadre-join' ${unit}/mesh-llm.service
   grep -q -- '--test-extra-arg' ${unit}/mesh-llm.service
   grep -q 'WantedBy=multi-user.target' ${unit}/mesh-llm.service
+  meshPre=$(sed -n 's/^ExecStartPre=//p' ${unit}/mesh-llm.service)
+  grep -q 'startup_failure_policy = "fail_fast"' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $meshPre)
 
   grep -q 'BUZZ_RELAY_URL=wss://buzz.example.com' ${buzzUnit}/cadre-buzz-helper.service
   grep -q 'BUZZ_ACP_AGENT_COMMAND=goose' ${buzzUnit}/cadre-buzz-helper.service
