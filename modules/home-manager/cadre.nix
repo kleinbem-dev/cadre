@@ -334,7 +334,10 @@ in
             RunAtLoad = cfg.autoStart;
             KeepAlive = {
               Crashed = true;
-              # fail_fast exits non-zero on a failed startup load; restart then too.
+            }
+            # fail_fast exits non-zero on a failed startup load; restart then too. SuccessfulExit
+            # implies RunAtLoad in launchd, so only set it when the node starts at login.
+            // lib.optionalAttrs cfg.autoStart {
               SuccessfulExit = false;
             };
             StandardOutPath = "${config.home.homeDirectory}/Library/Logs/mesh-llm.log";
