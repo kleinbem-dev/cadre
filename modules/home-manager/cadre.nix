@@ -31,13 +31,17 @@ let
     mesh-llm = if cfg.backend == "mesh" then cfg.package else null;
   };
 
-  configFile = (pkgs.formats.toml { }).generate "mesh-llm-config.toml" {
-    version = 1;
-    models = map (model: { inherit model; }) cfg.models;
-    # Exit when a startup model fails to load, so the service manager retries it. The
-    # default (best_effort) keeps the node up in standby with no model.
-    runtime.startup_failure_policy = "fail_fast";
-  };
+  configFile = (pkgs.formats.toml { }).generate "mesh-llm-config.toml" (
+    {
+      version = 1;
+      # Exit when a startup model fails to load, so the service manager retries it. The
+      # default (best_effort) keeps the node up in standby with no model.
+      runtime.startup_failure_policy = "fail_fast";
+    }
+    // lib.optionalAttrs (cfg.models != [ ]) {
+      models = map (model: { inherit model; }) cfg.models;
+    }
+  );
 
   baseUrl =
     if cfg.backend == "ollama" then "http://127.0.0.1:11434/v1" else "http://127.0.0.1:9337/v1";
@@ -94,12 +98,7 @@ let
   };
 
   node = pkgs.writeShellScript "cadre-mesh-node" ''
-    ${
-      if cfg.models != [ ] then
-        ''${lib.getExe' pkgs.coreutils "install"} -D -m 0600 ${configFile} "$HOME/.mesh-llm/config.toml"''
-      else
-        ''${lib.getExe' pkgs.coreutils "rm"} -f "$HOME/.mesh-llm/config.toml"''
-    }
+    ${lib.getExe' pkgs.coreutils "install"} -D -m 0600 ${configFile} "$HOME/.mesh-llm/config.toml"
     exec ${
       lib.escapeShellArgs (
         [

@@ -193,10 +193,33 @@ let
     };
     system.stateVersion = "26.05";
   };
+  meshSettings =
+    cadre:
+    (pkgs.nixos {
+      imports = [ module ];
+      services.cadre = {
+        enable = true;
+      }
+      // cadre;
+      boot.loader.grub.enable = false;
+      documentation.enable = false;
+      fileSystems."/" = {
+        device = "none";
+        fsType = "tmpfs";
+      };
+      system.stateVersion = "26.05";
+    }).config.services.mesh-llm.settings;
+  # A startup model passed as a flag still gets fail_fast; with none, config.toml stays MeshLLM's.
+  cliModelPolicy =
+    (meshSettings { extraArgs = [ "--model=Qwen3-4B-Q4_K_M" ]; }).runtime.startup_failure_policy;
+  noStartupModelSettings = meshSettings { };
+
   ollamaNoAutoUnit = nixosOllamaNoAuto.config.systemd.units."ollama.service".unit;
   ollamaModelLoaderNoAutoUnit =
     nixosOllamaNoAuto.config.systemd.units."ollama-model-loader.service".unit;
 in
+assert cliModelPolicy == "fail_fast";
+assert noStartupModelSettings == { };
 pkgs.runCommand "cadre-module" { } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
   grep -q 'LoadCredential=join-token:/run/secrets/cadre-join' ${unit}/mesh-llm.service
