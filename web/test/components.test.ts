@@ -107,6 +107,7 @@ describe('SessionView component', () => {
 			{
 				id: 'msg-err',
 				role: 'assistant',
+				author: '@cadre',
 				isError: true,
 				content: 'Local backend unreachable.',
 				timestamp: '16:50',
@@ -122,8 +123,10 @@ describe('SessionView component', () => {
 		];
 		const { body } = render(SessionView, {
 			props: {
-				agent: INITIAL_TEAMMATES[0],
+				agent: INITIAL_TEAMMATES[1],
 				messages: extraMessages,
+				draft: 'keep this draft',
+				draftError: 'Prompt exceeds the 32,768 character limit.',
 				sending: true,
 				connectionMode: 'live',
 				chatEnabled: true,
@@ -136,7 +139,11 @@ describe('SessionView component', () => {
 		assert.match(body, /<summary[\s>][\s\S]*?Reasoning Step/);
 		assert.match(body, /ACP Tool Execution/);
 		assert.match(body, /Local backend unreachable\./);
-		assert.match(body, /is generating on mesh/);
-		assert.match(body, /aria-label="Message @cadre"/);
+		assert.match(body, /is generating on ollama/);
+		assert.match(body, /aria-label="Message @cadre-code"/);
+		assert.match(body, />@cadre</);
+		assert.match(body, />Preview</);
+		assert.match(body, /keep this draft/);
+		assert.match(body, /role="alert"[^>]*>[\s\S]*?32,768/);
 	});
 });
