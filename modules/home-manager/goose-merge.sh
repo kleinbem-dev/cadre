@@ -30,7 +30,7 @@ else
   yq -P '.' "$declared" >"$tmp"
 fi
 
-# The rename replaces a symlinked config itself, not the file it points to.
-chmod 0644 "$tmp"
+# The rename replaces a symlinked config itself, not the file it points to. The
+# file stays 0600 (mktemp): Goose's own keys can hold extension env values.
 mv -f "$tmp" "$config"
 trap - EXIT

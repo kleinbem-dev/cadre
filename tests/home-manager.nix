@@ -215,6 +215,8 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
 
   # Goose's own keys and its extension toggle survive; declared keys win.
   mkdir -p $goose/old
+  touch $goose/old/config.yaml
+  chmod 644 $goose/old/config.yaml
   cat >$goose/old/config.yaml <<'EOF'
   active_provider: other
   GOOSE_MODE: smart
@@ -222,6 +224,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
     buzz:
       enabled: false
       cmd: stale
+      env_keys: [BUZZ_TOKEN]
     mine:
       enabled: true
       cmd: mine-mcp
@@ -236,7 +239,8 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
     echo "Expected block-style YAML after the merge" >&2
     exit 1
   fi
-  test "$(stat -c %a $goose/old/config.yaml)" = 644
+  test "$(yq '.extensions.buzz.env_keys[0]' $goose/old/config.yaml)" = BUZZ_TOKEN
+  test "$(stat -c %a $goose/old/config.yaml)" = 600
 
   # Not a YAML map: set aside, not merged into.
   mkdir -p $goose/bad

@@ -97,7 +97,8 @@ let
     requires_auth = false;
   };
 
-  # Extensions as Goose stores them; `goose.settings` wins on conflicts.
+  # Extensions as Goose stores them; `goose.settings` wins on conflicts. No
+  # `env_keys`: the merge replaces lists, and Goose keeps its keyring names there.
   gooseExtensions = lib.mapAttrs (name: ext: {
     type = "stdio";
     inherit name;
@@ -108,7 +109,6 @@ let
       envs
       timeout
       ;
-    env_keys = [ ];
   }) cfg.goose.extensions;
   gooseSettings = lib.recursiveUpdate (lib.optionalAttrs (cfg.goose.extensions != { }) {
     extensions = gooseExtensions;

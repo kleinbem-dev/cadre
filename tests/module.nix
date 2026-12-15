@@ -209,6 +209,22 @@ let
       };
       system.stateVersion = "26.05";
     }).config.services.mesh-llm.settings;
+  stateDirs =
+    extra:
+    (pkgs.nixos {
+      imports = [
+        module
+        extra
+      ];
+      services.cadre.enable = true;
+      boot.loader.grub.enable = false;
+      documentation.enable = false;
+      fileSystems."/" = {
+        device = "none";
+        fsType = "tmpfs";
+      };
+      system.stateVersion = "26.05";
+    }).config.services.cadre.stateDirectories;
   # A startup model passed as a flag still gets fail_fast; with none, config.toml stays MeshLLM's.
   cliModelPolicy =
     (meshSettings { extraArgs = [ "--model=Qwen3-4B-Q4_K_M" ]; }).runtime.startup_failure_policy;
@@ -228,6 +244,15 @@ assert
     "/var/lib/private/cadre-buzz-piBot"
   ];
 assert nixosOllama.config.services.cadre.stateDirectories == [ "/var/lib/private/ollama" ];
+assert
+  (stateDirs {
+    services.cadre.backend = "ollama";
+    services.ollama.modelsDir = "/srv/models";
+  }) == [
+    "/var/lib/private/ollama"
+    "/srv/models"
+  ];
+assert (stateDirs { services.cadre.enable = pkgs.lib.mkForce false; }) == [ ];
 assert noStartupModelSettings == { };
 pkgs.runCommand "cadre-module" { } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
