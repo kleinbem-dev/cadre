@@ -252,6 +252,17 @@ assert
     "/var/lib/private/ollama"
     "/srv/models"
   ];
+assert
+  (stateDirs {
+    services.cadre.backend = "ollama";
+    services.ollama = {
+      home = "/srv/ollama";
+      modelsDir = "/srv/ollama";
+    };
+  }) == [
+    "/var/lib/private/ollama"
+    "/srv/ollama"
+  ];
 assert (stateDirs { services.cadre.enable = pkgs.lib.mkForce false; }) == [ ];
 assert noStartupModelSettings == { };
 pkgs.runCommand "cadre-module" { } ''

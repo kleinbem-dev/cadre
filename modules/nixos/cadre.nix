@@ -49,7 +49,9 @@ let
     lib.optional dynamic "/var/lib/private/ollama"
     # For a dynamic user the default home is only a link into /var/lib/private.
     ++ lib.optional (!(dynamic && ollama.home == "/var/lib/ollama")) ollama.home
-    ++ lib.optional (!lib.hasPrefix "${ollama.home}/" ollama.modelsDir) ollama.modelsDir;
+    ++ lib.optional (
+      ollama.modelsDir != ollama.home && !lib.hasPrefix "${ollama.home}/" ollama.modelsDir
+    ) ollama.modelsDir;
 
   agentHarnessPkgs = lib.unique (
     lib.filter (p: p != null) (map (a: harnessPkgFor a.harness) (lib.attrValues cfg.agents))
