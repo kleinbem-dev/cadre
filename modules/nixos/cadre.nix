@@ -8,14 +8,12 @@
 {
   config,
   lib,
-  options,
   pkgs,
   ...
 }:
 
 let
   cfg = config.services.cadre;
-  hasJoinTokenFile = options.services.mesh-llm ? joinTokenFile;
   # A startup model given as `--model X` or `--model=X` in extraArgs instead of models.
   hasCliModel = lib.any (a: a == "--model" || lib.hasPrefix "--model=" a) cfg.extraArgs;
   agentsLib = import ../shared/agents.nix { inherit lib; };
@@ -241,41 +239,28 @@ in
         loadModels = lib.mkIf (cfg.models != [ ]) cfg.models;
       };
 
-      mesh-llm = lib.mkIf (cfg.backend == "mesh") (
-        {
-          enable = true;
-          inherit (cfg) package meshPort openFirewall;
-          # Without a startup model, config.toml stays MeshLLM's, so console changes persist.
-          settings = lib.mkIf (cfg.models != [ ] || hasCliModel) (
-            {
-              version = 1;
-              # Exit when a startup model fails to load, so Restart= retries it. The default
-              # (best_effort) keeps the node up in standby with no model, and nothing retries.
-              runtime.startup_failure_policy = lib.mkDefault "fail_fast";
-            }
-            // lib.optionalAttrs (cfg.models != [ ]) {
-              models = map (model: { inherit model; }) cfg.models;
-            }
-          );
-        }
-        // (
-          if hasJoinTokenFile then
-            {
-              joinTokenFile = cfg.joinFile;
-              inherit (cfg) extraArgs;
-            }
-          else
-            {
-              # Fallback module lacks joinTokenFile; systemd reads it as a credential.
-              extraArgs =
-                lib.optionals (cfg.joinFile != null) [
-                  "--join-file"
-                  "%d/join"
-                ]
-                ++ cfg.extraArgs;
-            }
-        )
-      );
+      mesh-llm = lib.mkIf (cfg.backend == "mesh") {
+        enable = true;
+        inherit (cfg)
+          package
+          meshPort
+          openFirewall
+          extraArgs
+          ;
+        joinTokenFile = cfg.joinFile;
+        # Without a startup model, config.toml stays MeshLLM's, so console changes persist.
+        settings = lib.mkIf (cfg.models != [ ] || hasCliModel) (
+          {
+            version = 1;
+            # Exit when a startup model fails to load, so Restart= retries it. The default
+            # (best_effort) keeps the node up in standby with no model, and nothing retries.
+            runtime.startup_failure_policy = lib.mkDefault "fail_fast";
+          }
+          // lib.optionalAttrs (cfg.models != [ ]) {
+            models = map (model: { inherit model; }) cfg.models;
+          }
+        );
+      };
     };
 
     networking.firewall.allowedTCPPorts = lib.mkIf (cfg.web.enable && cfg.web.openFirewall) [
@@ -300,9 +285,6 @@ in
       (lib.mkIf (cfg.backend == "mesh") {
         mesh-llm = {
           wantedBy = lib.mkIf (!cfg.autoStart) (lib.mkForce [ ]);
-          serviceConfig.LoadCredential = lib.mkIf (!hasJoinTokenFile && cfg.joinFile != null) [
-            "join:${cfg.joinFile}"
-          ];
         };
       })
       (lib.mkIf cfg.web.enable {
