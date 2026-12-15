@@ -41,6 +41,18 @@ let
     }
     .${h};
 
+  ollamaStateDirs =
+    let
+      ollama = config.services.ollama;
+      dynamic = ollama.user == null;
+    in
+    lib.optional dynamic "/var/lib/private/ollama"
+    # For a dynamic user the default home is only a link into /var/lib/private.
+    ++ lib.optional (!(dynamic && ollama.home == "/var/lib/ollama")) ollama.home
+    ++ lib.optional (
+      ollama.modelsDir != ollama.home && !lib.hasPrefix "${ollama.home}/" ollama.modelsDir
+    ) ollama.modelsDir;
+
   agentHarnessPkgs = lib.unique (
     lib.filter (p: p != null) (map (a: harnessPkgFor a.harness) (lib.attrValues cfg.agents))
   );
@@ -189,6 +201,25 @@ in
       description = ''
         Declarative AI teammates exposed to `cadre session --agent <id>`,
         `cadre agents`, and the Cadre web dashboard.
+      '';
+    };
+
+    stateDirectories = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      # Static paths, not read back from the units: a consumer feeding this into
+      # a module that defines units itself (impermanence) would recurse.
+      default = lib.optionals cfg.enable (
+        lib.optional (cfg.backend == "mesh") "/var/lib/private/mesh-llm"
+        ++ lib.optionals (cfg.backend == "ollama") ollamaStateDirs
+        ++ map (name: "/var/lib/private/cadre-buzz-${name}") (lib.attrNames (cfg.buzz.agents or { }))
+      );
+      defaultText = lib.literalMD "the state directories of the configured backend and of every Buzz agent";
+      description = ''
+        Where this module's services keep their state (node identity, model
+        cache, agent homes). Read it to keep them across reboots on a system
+        with an ephemeral root, e.g.
+        `environment.persistence."/persist".directories = config.services.cadre.stateDirectories`.
       '';
     };
   };

@@ -11,7 +11,7 @@ user-visible change.
 | `pkgs/cadre/` | `cadre.sh` launcher and stdlib `server.py` static SPA + local-inference status/chat server. |
 | `web/` | Svelte 5 + Tailwind CSS 4 web cockpit (`@kleinbem/web-config`) and `node --test` + `svelte-check` suite. |
 | `modules/nixos/` | `services.cadre` and Buzz ACP agent configurations. |
-| `modules/home-manager/` | `services.cadre` user service: systemd on Linux, launchd on macOS. |
+| `modules/home-manager/` | `services.cadre` user service: systemd on Linux, launchd on macOS. `goose-merge.sh` merges `goose.settings`/`goose.extensions` into Goose's own `config.yaml`. |
 | `tests/` | CLI/HTTP integration test (`cli.sh`), NixOS module check (`module.nix`), Home Manager check (`home-manager.nix`), and `push-cache.sh`. |
 
 - Packages come from `kleinbem/nix-packages` for now; moving the Block AI ones

@@ -108,7 +108,7 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
             desktop.enable = true; # installs Berd GUI and Buzz chat alongside CLI
             backend = "mesh"; # or "ollama"
             models = [ "Qwen3-14B-Q4_K_M" ];
-            # package = pkgs.mesh-llm-cuda;  # NVIDIA acceleration
+            # package = pkgs.mesh-llm-cuda;  # NVIDIA; mesh-llm-rocm for AMD, mesh-llm-vulkan for any Vulkan GPU
 
             # Define reusable AI teammates for CLI (`cadre --agent @reviewer`) and Web:
             agents.reviewer = {
@@ -146,6 +146,8 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
 
 The first machine creates the mesh and prints an invite token at its first start (`journalctl -u mesh-llm`). Other machines join by providing the token in `services.cadre.joinFile`.
 
+On a system with an ephemeral root, keep `config.services.cadre.stateDirectories` (node identity, model cache, agent homes) across reboots.
+
 ---
 
 ## Any Linux or macOS (Home Manager)
@@ -167,6 +169,13 @@ Run `cadre` as a user service without needing NixOS:
       role = "Code Reviewer";
       tools = [ "git" "review" ];
     };
+
+    # MCP servers as Goose extensions, merged into ~/.config/goose/config.yaml
+    # (Goose keeps writing that file; only the declared keys are enforced):
+    goose.extensions.buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
+    # goose.settings.GOOSE_MODE = "smart_approve"; # any other config.yaml key
+
+    # node.enable = false; # the machine already runs services.cadre: just use its node
   };
 }
 ```
@@ -182,8 +191,8 @@ Run `cadre` as a user service without needing NixOS:
 | **`cadre`** / **`cadre-ai`** | Unified launcher, readiness doctor, and local telemetry server |
 | **`cadre-web`** | Static Svelte 5 web cockpit and local telemetry UI |
 | **`goose-cli`**, **`buzz-agent`**, **`pi-acp`**, **`amp-acp`** | Supported Agent Client Protocol (ACP) harnesses (`amp-acp` via overlay, unfree) |
-| **`mesh-llm`** (`mesh-llm-cuda`, `mesh-llm-rocm`) | Distributed LLM inference over peer-to-peer mesh |
-| **`buzz-app`**, **`buzz-cli`**, **`buzz-relay`**, **`buzz-acp`** | Self-hosted Nostr team chat, relay (`nixosModules.buzz-relay`), and ACP bridge |
+| **`mesh-llm`** (`mesh-llm-cuda`, `mesh-llm-rocm`, `mesh-llm-vulkan` via overlay) | Distributed LLM inference over peer-to-peer mesh |
+| **`buzz-app`**, **`buzz-cli`**, **`buzz-relay`**, **`buzz-acp`**, **`buzz-dev-mcp`** | Self-hosted Nostr team chat, relay (`nixosModules.buzz-relay`), ACP bridge, and MCP server |
 | **`berd`** | Native desktop workspace for local Goose agents |
 | **`block-review`**, **`ai-rules`**, **`braindump`** | Local git diff reviewer (`review`), cross-agent rule manager, and session exporter |
 
