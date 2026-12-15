@@ -222,80 +222,82 @@ in
       '';
     };
 
-    goose.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "Whether to install goose and cadre CLI, set up for the local node.";
-    };
+    goose = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to install goose and cadre CLI, set up for the local node.";
+      };
 
-    goose.settings = lib.mkOption {
-      type = lib.types.attrsOf lib.types.anything;
-      default = { };
-      example = lib.literalExpression ''
-        {
-          active_provider = "cadre";
-          providers.cadre = {
-            enabled = true;
-            configured = true;
-            model = "Qwen3-8B-Q4_K_M";
-          };
-        }
-      '';
-      description = ''
-        Keys to enforce in `~/.config/goose/config.yaml`. Goose writes that file
-        itself (`goose configure`, toggles in Berd), so it stays a real file: on
-        every activation these keys are deep-merged over it (lists are replaced,
-        not appended) and every key not declared here is left alone. No secrets:
-        the values end up in the world-readable Nix store.
-      '';
-    };
+      settings = lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = { };
+        example = lib.literalExpression ''
+          {
+            active_provider = "cadre";
+            providers.cadre = {
+              enabled = true;
+              configured = true;
+              model = "Qwen3-8B-Q4_K_M";
+            };
+          }
+        '';
+        description = ''
+          Keys to enforce in `~/.config/goose/config.yaml`. Goose writes that file
+          itself (`goose configure`, toggles in Berd), so it stays a real file: on
+          every activation these keys are deep-merged over it (lists are replaced,
+          not appended) and every key not declared here is left alone. No secrets:
+          the values end up in the world-readable Nix store.
+        '';
+      };
 
-    goose.extensions = lib.mkOption {
-      type = lib.types.attrsOf (
-        lib.types.submodule {
-          options = {
-            cmd = lib.mkOption {
-              type = lib.types.str;
-              example = lib.literalExpression "lib.getExe pkgs.buzz-dev-mcp";
-              description = "Command that starts the MCP server on stdio.";
+      extensions = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              cmd = lib.mkOption {
+                type = lib.types.str;
+                example = lib.literalExpression "lib.getExe pkgs.buzz-dev-mcp";
+                description = "Command that starts the MCP server on stdio.";
+              };
+              args = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [ ];
+                description = "Arguments for `cmd`.";
+              };
+              envs = lib.mkOption {
+                type = lib.types.attrsOf lib.types.str;
+                default = { };
+                description = "Environment variables for the server. No secrets: they end up in the Nix store.";
+              };
+              timeout = lib.mkOption {
+                type = lib.types.ints.positive;
+                default = 300;
+                description = "Seconds Goose waits for a tool call of this server.";
+              };
+              enabled = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = ''
+                  Whether the extension starts switched on. Only its first state:
+                  once it is in `config.yaml`, Goose's own toggle is kept.
+                '';
+              };
             };
-            args = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-              description = "Arguments for `cmd`.";
-            };
-            envs = lib.mkOption {
-              type = lib.types.attrsOf lib.types.str;
-              default = { };
-              description = "Environment variables for the server. No secrets: they end up in the Nix store.";
-            };
-            timeout = lib.mkOption {
-              type = lib.types.ints.positive;
-              default = 300;
-              description = "Seconds Goose waits for a tool call of this server.";
-            };
-            enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = true;
-              description = ''
-                Whether the extension starts switched on. Only its first state:
-                once it is in `config.yaml`, Goose's own toggle is kept.
-              '';
-            };
-          };
-        }
-      );
-      default = { };
-      example = lib.literalExpression ''
-        {
-          buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
-        }
-      '';
-      description = ''
-        MCP servers (stdio) to register as Goose extensions, merged into
-        `config.yaml` like `goose.settings`. `cadre doctor` and the web
-        dashboard list them.
-      '';
+          }
+        );
+        default = { };
+        example = lib.literalExpression ''
+          {
+            buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
+          }
+        '';
+        description = ''
+          MCP servers (stdio) to register as Goose extensions, merged into
+          `config.yaml` like `goose.settings`. `cadre doctor` and the web
+          dashboard list them.
+        '';
+      };
     };
 
     tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli)";

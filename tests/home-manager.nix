@@ -43,10 +43,12 @@ let
           models = [ "Qwen3-8B-Q4_K_M" ];
           joinFile = "/run/user/1000/cadre-join";
           extraArgs = [ "--hm-extra-flag" ];
-          goose.settings.active_provider = "cadre";
-          goose.extensions.buzz = {
-            cmd = "buzz-dev-mcp";
-            envs.BUZZ_RELAY_URL = "wss://buzz.example.com";
+          goose = {
+            settings.active_provider = "cadre";
+            extensions.buzz = {
+              cmd = "buzz-dev-mcp";
+              envs.BUZZ_RELAY_URL = "wss://buzz.example.com";
+            };
           };
           agents = {
             reviewer = {
