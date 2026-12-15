@@ -97,6 +97,31 @@ let
     requires_auth = false;
   };
 
+  # Extensions as Goose stores them; `goose.settings` wins on conflicts.
+  gooseExtensions = lib.mapAttrs (name: ext: {
+    type = "stdio";
+    inherit name;
+    inherit (ext)
+      enabled
+      cmd
+      args
+      envs
+      timeout
+      ;
+    env_keys = [ ];
+  }) cfg.goose.extensions;
+  gooseSettings = lib.recursiveUpdate (lib.optionalAttrs (cfg.goose.extensions != { }) {
+    extensions = gooseExtensions;
+  }) cfg.goose.settings;
+  gooseMerge = pkgs.writeShellApplication {
+    name = "cadre-goose-merge";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.yq-go
+    ];
+    text = builtins.readFile ./goose-merge.sh;
+  };
+
   node = pkgs.writeShellScript "cadre-mesh-node" ''
     ${lib.getExe' pkgs.coreutils "install"} -D -m 0600 ${configFile} "$HOME/.mesh-llm/config.toml"
     exec ${
@@ -175,6 +200,17 @@ in
       description = "Extra arguments for `mesh-llm serve` (when using mesh backend).";
     };
 
+    node.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Whether to run the inference backend as this user's service. Turn it off
+        where something else already serves the local API, such as NixOS
+        `services.cadre` on the same machine: the CLI, the Goose provider, the
+        teammates and the desktop entries then use that one.
+      '';
+    };
+
     autoStart = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -190,6 +226,76 @@ in
       type = lib.types.bool;
       default = true;
       description = "Whether to install goose and cadre CLI, set up for the local node.";
+    };
+
+    goose.settings = lib.mkOption {
+      type = lib.types.attrsOf lib.types.anything;
+      default = { };
+      example = lib.literalExpression ''
+        {
+          active_provider = "cadre";
+          providers.cadre = {
+            enabled = true;
+            configured = true;
+            model = "Qwen3-8B-Q4_K_M";
+          };
+        }
+      '';
+      description = ''
+        Keys to enforce in `~/.config/goose/config.yaml`. Goose writes that file
+        itself (`goose configure`, toggles in Berd), so it stays a real file: on
+        every activation these keys are deep-merged over it (lists are replaced,
+        not appended) and every key not declared here is left alone. No secrets:
+        the values end up in the world-readable Nix store.
+      '';
+    };
+
+    goose.extensions = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            cmd = lib.mkOption {
+              type = lib.types.str;
+              example = lib.literalExpression "lib.getExe pkgs.buzz-dev-mcp";
+              description = "Command that starts the MCP server on stdio.";
+            };
+            args = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              description = "Arguments for `cmd`.";
+            };
+            envs = lib.mkOption {
+              type = lib.types.attrsOf lib.types.str;
+              default = { };
+              description = "Environment variables for the server. No secrets: they end up in the Nix store.";
+            };
+            timeout = lib.mkOption {
+              type = lib.types.ints.positive;
+              default = 300;
+              description = "Seconds Goose waits for a tool call of this server.";
+            };
+            enabled = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              description = ''
+                Whether the extension starts switched on. Only its first state:
+                once it is in `config.yaml`, Goose's own toggle is kept.
+              '';
+            };
+          };
+        }
+      );
+      default = { };
+      example = lib.literalExpression ''
+        {
+          buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
+        }
+      '';
+      description = ''
+        MCP servers (stdio) to register as Goose extensions, merged into
+        `config.yaml` like `goose.settings`. `cadre doctor` and the web
+        dashboard list them.
+      '';
     };
 
     tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli)";
@@ -261,6 +367,14 @@ in
         };
       })
 
+      (lib.mkIf (cfg.goose.enable && gooseSettings != { }) {
+        home.activation.cadreGooseSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          run ${lib.getExe gooseMerge} ${lib.escapeShellArg "${config.xdg.configHome}/goose/config.yaml"} ${
+            (pkgs.formats.json { }).generate "cadre-goose-settings.json" gooseSettings
+          }
+        '';
+      })
+
       (lib.mkIf cfg.tools.enable {
         home.packages = lib.concatLists [
           (lib.optional (stack ? block-review) stack.block-review)
@@ -302,14 +416,14 @@ in
         ];
       })
 
-      (lib.mkIf (cfg.backend == "ollama") {
+      (lib.mkIf (cfg.node.enable && cfg.backend == "ollama") {
         services.ollama.enable = lib.mkDefault true;
         systemd.user.services.ollama.Install.WantedBy = lib.mkIf (!cfg.autoStart) (lib.mkForce [ ]);
         launchd.agents.ollama.config.RunAtLoad = lib.mkIf (!cfg.autoStart) (lib.mkForce false);
         launchd.agents.ollama.config.KeepAlive = lib.mkIf (!cfg.autoStart) (lib.mkForce false);
       })
 
-      (lib.mkIf (cfg.backend == "mesh" && pkgs.stdenv.hostPlatform.isLinux) {
+      (lib.mkIf (cfg.node.enable && cfg.backend == "mesh" && pkgs.stdenv.hostPlatform.isLinux) {
         systemd.user.services.mesh-llm = {
           Unit = {
             Description = "MeshLLM node";
@@ -326,7 +440,7 @@ in
         };
       })
 
-      (lib.mkIf (cfg.backend == "mesh" && pkgs.stdenv.hostPlatform.isDarwin) {
+      (lib.mkIf (cfg.node.enable && cfg.backend == "mesh" && pkgs.stdenv.hostPlatform.isDarwin) {
         launchd.agents.mesh-llm = {
           enable = true;
           config = {

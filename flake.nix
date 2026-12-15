@@ -31,21 +31,13 @@
         overlays.default = import ./overlay.nix inputs;
 
         nixosModules = {
-          default =
-            { lib, modulesPath, ... }:
-            {
-              imports = [
-                ./modules/nixos/cadre.nix
-                ./modules/nixos/buzz-agents.nix
-              ]
-              ++ lib.optional (
-                # Workaround until nixpkgs ships services/misc/mesh-llm.nix (tracking: kleinbem-dev/cadre#59);
-                # remove this guard when nix-packages no longer exports mesh-llm.
-                inputs.nix-packages.nixosModules ? mesh-llm
-                && !(builtins.pathExists "${modulesPath}/services/misc/mesh-llm.nix")
-              ) inputs.nix-packages.nixosModules.mesh-llm;
-              nixpkgs.overlays = [ inputs.self.overlays.default ];
-            };
+          default = {
+            imports = [
+              ./modules/nixos/cadre.nix
+              ./modules/nixos/buzz-agents.nix
+            ];
+            nixpkgs.overlays = [ inputs.self.overlays.default ];
+          };
           cadre = inputs.self.nixosModules.default;
         }
         // (
@@ -84,6 +76,7 @@
             buzz-relay = null;
             buzz-acp = null;
             buzz-agent = null;
+            buzz-dev-mcp = null;
             pi-acp = null;
             berd = null;
             block-review = null;

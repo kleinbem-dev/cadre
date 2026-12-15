@@ -191,6 +191,29 @@ in
         `cadre agents`, and the Cadre web dashboard.
       '';
     };
+
+    stateDirectories = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      # Static paths, not read back from the units: a consumer feeding this into
+      # a module that defines units itself (impermanence) would recurse.
+      default =
+        lib.optional (cfg.backend == "mesh") "/var/lib/private/mesh-llm"
+        ++ lib.optional (cfg.backend == "ollama") (
+          if config.services.ollama.user == null then
+            "/var/lib/private/ollama"
+          else
+            config.services.ollama.home
+        )
+        ++ map (name: "/var/lib/private/cadre-buzz-${name}") (lib.attrNames (cfg.buzz.agents or { }));
+      defaultText = lib.literalMD "the state directories of the configured backend and of every Buzz agent";
+      description = ''
+        Where this module's services keep their state (node identity, model
+        cache, agent homes). Read it to keep them across reboots on a system
+        with an ephemeral root, e.g.
+        `environment.persistence."/persist".directories = config.services.cadre.stateDirectories`.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {

@@ -10,11 +10,13 @@ in
   mesh-llm = pick "mesh-llm";
   mesh-llm-cuda = pick "mesh-llm-cuda";
   mesh-llm-rocm = pick "mesh-llm-rocm";
+  mesh-llm-vulkan = pick "mesh-llm-vulkan";
   buzz-app = pick "buzz-app";
   buzz-cli = pick "buzz-cli";
   buzz-relay = pick "buzz-relay";
   buzz-acp = pick "buzz-acp";
   buzz-agent = pick "buzz-agent";
+  buzz-dev-mcp = pick "buzz-dev-mcp";
   pi-acp = pick "pi-acp";
   amp-acp = pick "amp-acp";
   berd = pick "berd";

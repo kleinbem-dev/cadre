@@ -219,6 +219,15 @@ let
     nixosOllamaNoAuto.config.systemd.units."ollama-model-loader.service".unit;
 in
 assert cliModelPolicy == "fail_fast";
+assert
+  nixos.config.services.cadre.stateDirectories == [
+    "/var/lib/private/mesh-llm"
+    "/var/lib/private/cadre-buzz-ampBot"
+    "/var/lib/private/cadre-buzz-helper"
+    "/var/lib/private/cadre-buzz-nativeBot"
+    "/var/lib/private/cadre-buzz-piBot"
+  ];
+assert nixosOllama.config.services.cadre.stateDirectories == [ "/var/lib/private/ollama" ];
 assert noStartupModelSettings == { };
 pkgs.runCommand "cadre-module" { } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service

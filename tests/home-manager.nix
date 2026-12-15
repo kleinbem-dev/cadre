@@ -43,6 +43,11 @@ let
           models = [ "Qwen3-8B-Q4_K_M" ];
           joinFile = "/run/user/1000/cadre-join";
           extraArgs = [ "--hm-extra-flag" ];
+          goose.settings.active_provider = "cadre";
+          goose.extensions.buzz = {
+            cmd = "buzz-dev-mcp";
+            envs.BUZZ_RELAY_URL = "wss://buzz.example.com";
+          };
           agents = {
             reviewer = {
               name = "Cadre Reviewer";
@@ -100,6 +105,30 @@ let
   };
   filesOllamaNoAutoStart = homeOllamaNoAutoStart.activationPackage;
 
+  # node.enable = false: a client of a node something else runs (NixOS services.cadre).
+  clientOf =
+    backend:
+    (home-manager.lib.homeManagerConfiguration {
+      pkgs = testPkgs;
+      modules = [
+        module
+        {
+          home = {
+            username = "erin";
+            homeDirectory = "/home/erin";
+            stateVersion = "26.05";
+          };
+          services.cadre = {
+            enable = true;
+            inherit backend;
+            node.enable = false;
+          };
+        }
+      ];
+    }).activationPackage;
+  filesClient = clientOf "mesh";
+  filesClientOllama = clientOf "ollama";
+
   moduleWithoutLegacy = import ../modules/home-manager/cadre.nix {
     packages.${pkgs.stdenv.hostPlatform.system} = {
       cadre = pkgs.callPackage ../package.nix { mesh-llm = null; };
@@ -128,7 +157,7 @@ let
     ];
   };
 in
-pkgs.runCommand "cadre-home-manager" { } ''
+pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   unit=${files}/home-files/.config/systemd/user/mesh-llm.service
   grep -q 'WantedBy=default.target' $unit
   node=$(sed -n 's/^ExecStart=//p' $unit)
@@ -163,6 +192,73 @@ pkgs.runCommand "cadre-home-manager" { } ''
   test -f ${files}/home-files/.config/goose/custom_providers/cadre.json
   grep -q '"name":"cadre"' ${files}/home-files/.config/goose/custom_providers/cadre.json
   test ! -f ${files}/home-files/.config/goose/custom_providers/mesh.json
+
+  # goose.settings and goose.extensions: merged into config.yaml at activation
+  merge=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-merge' ${files}/activate | head -n1)
+  declared=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${files}/activate | head -n1)
+  test -x "$merge"
+  if grep -q 'cadre-goose-merge' ${filesOllama}/activate; then
+    echo "Expected no Goose merge without declared settings" >&2
+    exit 1
+  fi
+  goose=$TMPDIR/goose
+
+  # No config yet: the declared keys become the file.
+  "$merge" $goose/new/config.yaml "$declared"
+  test "$(yq '.active_provider' $goose/new/config.yaml)" = cadre
+  test "$(yq '.extensions.buzz.type' $goose/new/config.yaml)" = stdio
+  test "$(yq '.extensions.buzz.cmd' $goose/new/config.yaml)" = buzz-dev-mcp
+  test "$(yq '.extensions.buzz.enabled' $goose/new/config.yaml)" = true
+  test "$(yq '.extensions.buzz.envs.BUZZ_RELAY_URL' $goose/new/config.yaml)" = wss://buzz.example.com
+
+  # Goose's own keys and its extension toggle survive; declared keys win.
+  mkdir -p $goose/old
+  cat >$goose/old/config.yaml <<'EOF'
+  active_provider: other
+  GOOSE_MODE: smart
+  extensions:
+    buzz:
+      enabled: false
+      cmd: stale
+    mine:
+      enabled: true
+      cmd: mine-mcp
+  EOF
+  "$merge" $goose/old/config.yaml "$declared"
+  test "$(yq '.active_provider' $goose/old/config.yaml)" = cadre
+  test "$(yq '.GOOSE_MODE' $goose/old/config.yaml)" = smart
+  test "$(yq '.extensions.buzz.enabled' $goose/old/config.yaml)" = false
+  test "$(yq '.extensions.buzz.cmd' $goose/old/config.yaml)" = buzz-dev-mcp
+  test "$(yq '.extensions.mine.cmd' $goose/old/config.yaml)" = mine-mcp
+  if grep -q '{' $goose/old/config.yaml; then
+    echo "Expected block-style YAML after the merge" >&2
+    exit 1
+  fi
+  test "$(stat -c %a $goose/old/config.yaml)" = 644
+
+  # Not a YAML map: set aside, not merged into.
+  mkdir -p $goose/bad
+  echo '- not a map' >$goose/bad/config.yaml
+  "$merge" $goose/bad/config.yaml "$declared"
+  grep -q 'not a map' $goose/bad/config.yaml.invalid
+  test "$(yq '.active_provider' $goose/bad/config.yaml)" = cadre
+
+  # A symlinked config is replaced by a real file; its target stays as it was.
+  mkdir -p $goose/link
+  echo 'GOOSE_MODE: smart' >$goose/link/target.yaml
+  ln -s target.yaml $goose/link/config.yaml
+  "$merge" $goose/link/config.yaml "$declared"
+  test ! -L $goose/link/config.yaml
+  test "$(yq '.GOOSE_MODE' $goose/link/config.yaml)" = smart
+  test "$(yq '.active_provider' $goose/link/config.yaml)" = cadre
+  test "$(cat $goose/link/target.yaml)" = 'GOOSE_MODE: smart'
+
+  # node.enable = false: no backend service, the CLI and the Goose provider stay
+  test ! -e ${filesClient}/home-files/.config/systemd/user/mesh-llm.service
+  test -x ${filesClient}/home-path/bin/cadre
+  test -f ${filesClient}/home-files/.config/goose/custom_providers/cadre.json
+  test ! -e ${filesClientOllama}/home-files/.config/systemd/user/ollama.service
+  test -f ${filesClientOllama}/home-files/.config/goose/custom_providers/cadre.json
 
   # Ollama backend: enables ollama service via alias, no mesh-llm unit or mesh-llm wrapper dep
   ollamaUnit=${filesOllama}/home-files/.config/systemd/user/ollama.service
