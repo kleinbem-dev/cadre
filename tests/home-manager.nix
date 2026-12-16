@@ -1,0 +1,295 @@
+# The home-manager module in a user's configuration: the user service,
+# declarative teammates, and builder tools build cleanly.
+{
+  pkgs,
+  home-manager,
+  module,
+}:
+
+let
+  # Stub external C++/Rust/Go binaries (evaluated in `packages.*`) so headless HM checks stay fast on CI runners;
+  # leave `pi-acp` and `amp-acp` unstubbed so `packages` and `legacyPackages` wiring is exercised end-to-end.
+  testPkgs = pkgs.extend (
+    final: _prev: {
+      mesh-llm = (final.writeShellScriptBin "mesh-llm" "exit 0").overrideAttrs {
+        meta = {
+          mainProgram = "mesh-llm";
+          platforms = final.lib.platforms.unix;
+        };
+      };
+      berd = final.writeShellScriptBin "berd" "exit 0";
+      buzz-app = final.writeShellScriptBin "buzz-app" "exit 0";
+      buzz-cli = final.writeShellScriptBin "buzz" "exit 0";
+      block-review = final.writeShellScriptBin "review" "exit 0";
+      ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
+      braindump = final.writeShellScriptBin "braindump" "exit 0";
+    }
+  );
+
+  home = home-manager.lib.homeManagerConfiguration {
+    pkgs = testPkgs;
+    modules = [
+      module
+      {
+        home = {
+          username = "alice";
+          homeDirectory = "/home/alice";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          tools.enable = true;
+          desktop.enable = true;
+          models = [ "Qwen3-8B-Q4_K_M" ];
+          joinFile = "/run/user/1000/cadre-join";
+          extraArgs = [ "--hm-extra-flag" ];
+          goose = {
+            settings.active_provider = "cadre";
+            extensions.buzz = {
+              cmd = "buzz-dev-mcp";
+              envs.BUZZ_RELAY_URL = "wss://buzz.example.com";
+            };
+          };
+          agents = {
+            reviewer = {
+              name = "Cadre Reviewer";
+              harness = "pi-acp";
+              model = "Qwen3-Reviewer";
+              tools = [ "review" ];
+            };
+            amp = {
+              name = "Amp Helper";
+              harness = "amp-acp";
+            };
+          };
+        };
+      }
+    ];
+  };
+  files = home.activationPackage;
+
+  homeOllama = home-manager.lib.homeManagerConfiguration {
+    inherit pkgs;
+    modules = [
+      module
+      {
+        home = {
+          username = "bob";
+          homeDirectory = "/home/bob";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          backend = "ollama";
+        };
+      }
+    ];
+  };
+  filesOllama = homeOllama.activationPackage;
+
+  homeOllamaNoAutoStart = home-manager.lib.homeManagerConfiguration {
+    inherit pkgs;
+    modules = [
+      module
+      {
+        home = {
+          username = "carol";
+          homeDirectory = "/home/carol";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          backend = "ollama";
+          autoStart = false;
+        };
+      }
+    ];
+  };
+  filesOllamaNoAutoStart = homeOllamaNoAutoStart.activationPackage;
+
+  # node.enable = false: a client of a node something else runs (NixOS services.cadre).
+  clientOf =
+    backend:
+    (home-manager.lib.homeManagerConfiguration {
+      pkgs = testPkgs;
+      modules = [
+        module
+        {
+          home = {
+            username = "erin";
+            homeDirectory = "/home/erin";
+            stateVersion = "26.05";
+          };
+          services.cadre = {
+            enable = true;
+            inherit backend;
+            node.enable = false;
+          };
+        }
+      ];
+    }).activationPackage;
+  filesClient = clientOf "mesh";
+  filesClientOllama = clientOf "ollama";
+
+  moduleWithoutLegacy = import ../modules/home-manager/cadre.nix {
+    packages.${pkgs.stdenv.hostPlatform.system} = {
+      cadre = pkgs.callPackage ../package.nix { mesh-llm = null; };
+      inherit (pkgs) goose-cli;
+      mesh-llm = pkgs.hello;
+    };
+    legacyPackages = { };
+  };
+
+  hmMissingHarness = home-manager.lib.homeManagerConfiguration {
+    inherit pkgs;
+    modules = [
+      moduleWithoutLegacy
+      {
+        home = {
+          username = "dave";
+          homeDirectory = "/home/dave";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          backend = "ollama";
+          agents.missing.harness = "amp-acp";
+        };
+      }
+    ];
+  };
+in
+pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
+  unit=${files}/home-files/.config/systemd/user/mesh-llm.service
+  grep -q 'WantedBy=default.target' $unit
+  node=$(sed -n 's/^ExecStart=//p' $unit)
+  grep -q 'set -euo pipefail' $node
+  grep -q -- '--join-file /run/user/1000/cadre-join' $node
+  grep -q -- '--hm-extra-flag' $node
+  grep -q 'Qwen3-8B-Q4_K_M' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $node)
+  grep -q 'startup_failure_policy = "fail_fast"' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $node)
+  test -x ${files}/home-path/bin/cadre
+  # Verify our `cadre` CLI is installed, never nixpkgs' Ruby gem `cadre-1.0.4`.
+  test "$(${files}/home-path/bin/cadre --version)" = "cadre 0.1.0"
+  test -x ${files}/home-path/bin/goose
+  test -x ${files}/home-path/bin/pi-acp
+  test -x ${files}/home-path/bin/amp-acp
+  test -x ${files}/home-path/bin/review
+  test -x ${files}/home-path/bin/braindump
+  test -x ${files}/home-path/bin/berd
+  test -f ${files}/home-path/share/applications/cadre-berd.desktop
+  test -f ${files}/home-path/share/applications/cadre-buzz.desktop
+  grep -q "GOOSE_TELEMETRY_OFF=\"1\"" ${files}/home-path/etc/profile.d/hm-session-vars.sh
+
+  # Declarative teammates written to ~/.config/cadre/agents.json
+  test -f ${files}/home-files/.config/cadre/agents.json
+  grep -q '@reviewer' ${files}/home-files/.config/cadre/agents.json
+  grep -q 'pi-acp' ${files}/home-files/.config/cadre/agents.json
+  grep -q 'amp-acp' ${files}/home-files/.config/cadre/agents.json
+  grep -Eq '"model": *"Qwen3-Reviewer"' ${files}/home-files/.config/cadre/agents.json
+  grep -Eq '"model": *""' ${files}/home-files/.config/cadre/agents.json
+
+  test "${if !(builtins.tryEval hmMissingHarness).success then "1" else "0"}" = "1"
+
+  # Goose custom provider provisioned declaratively (mesh.json left to runtime writer)
+  test -f ${files}/home-files/.config/goose/custom_providers/cadre.json
+  grep -q '"name":"cadre"' ${files}/home-files/.config/goose/custom_providers/cadre.json
+  test ! -f ${files}/home-files/.config/goose/custom_providers/mesh.json
+
+  # goose.settings and goose.extensions: merged into config.yaml at activation
+  merge=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-merge' ${files}/activate | head -n1)
+  declared=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${files}/activate | head -n1)
+  test -x "$merge"
+  if grep -q 'cadre-goose-merge' ${filesOllama}/activate; then
+    echo "Expected no Goose merge without declared settings" >&2
+    exit 1
+  fi
+  goose=$TMPDIR/goose
+
+  # No config yet: the declared keys become the file.
+  "$merge" $goose/new/config.yaml "$declared"
+  test "$(yq '.active_provider' $goose/new/config.yaml)" = cadre
+  test "$(yq '.extensions.buzz.type' $goose/new/config.yaml)" = stdio
+  test "$(yq '.extensions.buzz.cmd' $goose/new/config.yaml)" = buzz-dev-mcp
+  test "$(yq '.extensions.buzz.enabled' $goose/new/config.yaml)" = true
+  test "$(yq '.extensions.buzz.envs.BUZZ_RELAY_URL' $goose/new/config.yaml)" = wss://buzz.example.com
+
+  # Goose's own keys and its extension toggle survive; declared keys win.
+  mkdir -p $goose/old
+  touch $goose/old/config.yaml
+  chmod 644 $goose/old/config.yaml
+  cat >$goose/old/config.yaml <<'EOF'
+  active_provider: other
+  GOOSE_MODE: smart
+  extensions:
+    buzz:
+      enabled: false
+      cmd: stale
+      env_keys: [BUZZ_TOKEN]
+    mine:
+      enabled: true
+      cmd: mine-mcp
+  EOF
+  "$merge" $goose/old/config.yaml "$declared"
+  test "$(yq '.active_provider' $goose/old/config.yaml)" = cadre
+  test "$(yq '.GOOSE_MODE' $goose/old/config.yaml)" = smart
+  test "$(yq '.extensions.buzz.enabled' $goose/old/config.yaml)" = false
+  test "$(yq '.extensions.buzz.cmd' $goose/old/config.yaml)" = buzz-dev-mcp
+  test "$(yq '.extensions.mine.cmd' $goose/old/config.yaml)" = mine-mcp
+  if grep -q '{' $goose/old/config.yaml; then
+    echo "Expected block-style YAML after the merge" >&2
+    exit 1
+  fi
+  test "$(yq '.extensions.buzz.env_keys[0]' $goose/old/config.yaml)" = BUZZ_TOKEN
+  test "$(stat -c %a $goose/old/config.yaml)" = 600
+
+  # Not a YAML map: set aside, not merged into.
+  mkdir -p $goose/bad
+  echo '- not a map' >$goose/bad/config.yaml
+  "$merge" $goose/bad/config.yaml "$declared"
+  grep -q 'not a map' $goose/bad/config.yaml.invalid
+  test "$(yq '.active_provider' $goose/bad/config.yaml)" = cadre
+
+  # A symlinked config is replaced by a real file; its target stays as it was.
+  mkdir -p $goose/link
+  echo 'GOOSE_MODE: smart' >$goose/link/target.yaml
+  ln -s target.yaml $goose/link/config.yaml
+  "$merge" $goose/link/config.yaml "$declared"
+  test ! -L $goose/link/config.yaml
+  test "$(yq '.GOOSE_MODE' $goose/link/config.yaml)" = smart
+  test "$(yq '.active_provider' $goose/link/config.yaml)" = cadre
+  test "$(cat $goose/link/target.yaml)" = 'GOOSE_MODE: smart'
+
+  # node.enable = false: no backend service, the CLI and the Goose provider stay
+  test ! -e ${filesClient}/home-files/.config/systemd/user/mesh-llm.service
+  test -x ${filesClient}/home-path/bin/cadre
+  test -f ${filesClient}/home-files/.config/goose/custom_providers/cadre.json
+  test ! -e ${filesClientOllama}/home-files/.config/systemd/user/ollama.service
+  test -f ${filesClientOllama}/home-files/.config/goose/custom_providers/cadre.json
+
+  # Ollama backend: enables ollama service via alias, no mesh-llm unit or mesh-llm wrapper dep
+  ollamaUnit=${filesOllama}/home-files/.config/systemd/user/ollama.service
+  test -f $ollamaUnit
+  grep -q 'WantedBy=default.target' $ollamaUnit
+  test ! -f ${filesOllama}/home-files/.config/systemd/user/mesh-llm.service
+  test -x ${filesOllama}/home-path/bin/cadre
+  test "$(${filesOllama}/home-path/bin/cadre --version)" = "cadre 0.1.0"
+  if grep -q 'mesh-llm' ${filesOllama}/home-path/bin/cadre; then
+    echo "Expected Ollama-only HM cadre wrapper not to pull mesh-llm" >&2
+    exit 1
+  fi
+  test -f ${filesOllama}/home-files/.config/goose/custom_providers/cadre.json
+  grep -q '"name":"cadre"' ${filesOllama}/home-files/.config/goose/custom_providers/cadre.json
+  grep -q '"context_limit":32768' ${filesOllama}/home-files/.config/goose/custom_providers/cadre.json
+  test ! -f ${filesOllama}/home-files/.config/goose/custom_providers/mesh.json
+
+  # Ollama backend with autoStart = false: unit exists without WantedBy
+  ollamaNoAutoUnit=${filesOllamaNoAutoStart}/home-files/.config/systemd/user/ollama.service
+  test -f $ollamaNoAutoUnit
+  if grep -q 'WantedBy=' $ollamaNoAutoUnit; then
+    echo "Expected no WantedBy in ollama service when autoStart is false" >&2
+    exit 1
+  fi
+
+  touch $out
+''
