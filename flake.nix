@@ -4,9 +4,9 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    # Ahead-of-nixpkgs packages and pinned nixpkgs PRs (mesh-llm #571722,
-    # buzz-relay #574877, buzz-app #577918, berd #580616, pi-acp #584498,
-    # amp-acp #584499, and Block agent tooling).
+    # Ahead-of-nixpkgs packages and pinned nixpkgs PRs (buzz-relay #574877,
+    # buzz-app #577918, berd #580616, pi-acp #584498, amp-acp #584499, and
+    # Block agent tooling).
     nix-packages.url = "github:kleinbem/nix-packages";
     nix-packages.inputs.nixpkgs.follows = "nixpkgs";
     # Only for the home-manager module's check.
@@ -31,21 +31,13 @@
         overlays.default = import ./overlay.nix inputs;
 
         nixosModules = {
-          default =
-            { lib, modulesPath, ... }:
-            {
-              imports = [
-                ./modules/nixos/cadre.nix
-                ./modules/nixos/buzz-agents.nix
-              ]
-              ++ lib.optional (
-                # Workaround for NixOS/nixpkgs#571722 (https://github.com/NixOS/nixpkgs/pull/571722);
-                # remove this guard when nix-packages no longer exports mesh-llm.
-                inputs.nix-packages.nixosModules ? mesh-llm
-                && !(builtins.pathExists "${modulesPath}/services/misc/mesh-llm.nix")
-              ) inputs.nix-packages.nixosModules.mesh-llm;
-              nixpkgs.overlays = [ inputs.self.overlays.default ];
-            };
+          default = {
+            imports = [
+              ./modules/nixos/cadre.nix
+              ./modules/nixos/buzz-agents.nix
+            ];
+            nixpkgs.overlays = [ inputs.self.overlays.default ];
+          };
           cadre = inputs.self.nixosModules.default;
         }
         // (
@@ -84,6 +76,7 @@
             buzz-relay = null;
             buzz-acp = null;
             buzz-agent = null;
+            buzz-dev-mcp = null;
             pi-acp = null;
             berd = null;
             block-review = null;

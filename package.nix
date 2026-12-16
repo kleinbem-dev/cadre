@@ -37,7 +37,7 @@ let
       ];
     };
 
-    npmDepsHash = "sha256-GQUSVkkgIWtXqgCE3vyYNm0DaIDjR8HUgWMVdUqDBYY=";
+    npmDepsHash = "sha256-qH4s1Y+42OmJZYPD3OkttHup8GvO/MFm3+X+xu8UlpM=";
     # pacote writes _cacache/tmp when unpacking git lockfile entries (@kleinbem/web-config).
     makeCacheWritable = true;
 
