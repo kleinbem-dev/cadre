@@ -41,8 +41,11 @@ let
 
     # Read from package-lock.json, so a Dependabot lock bump needs no hash update.
     npmDeps = importNpmLock {
-      npmRoot = ./web;
+      # Not npmRoot: that copies all of web/ and rebuilds npmDeps on every source edit.
+      package = lib.importJSON ./web/package.json;
+      packageLock = webLock;
       # A git dependency would be a symlink into the store, where npm can't chmod its bin.
+      # upstream: NixOS/nixpkgs#522083
       packageSourceOverrides = lib.mapAttrs (
         path: module:
         let
@@ -50,7 +53,12 @@ let
           rev = lib.last (lib.splitString "#" module.resolved);
         in
         runCommand "${baseNameOf path}-${module.version}.tgz" { } ''
-          tar -czf "$out" --transform 's,^\.,package,' -C ${builtins.fetchGit { inherit url rev; }} .
+          tar -czf "$out" --transform 's,^\.,package,S' -C ${
+            builtins.fetchGit {
+              inherit url rev;
+              allRefs = true;
+            }
+          } .
         ''
       ) (lib.filterAttrs (_: m: lib.hasPrefix "git+" (m.resolved or "")) webLock.packages);
     };
