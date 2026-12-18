@@ -2,6 +2,7 @@
   lib,
   stdenvNoCC,
   buildNpmPackage,
+  importNpmLock,
   makeBinaryWrapper,
   shellcheck,
   bash,
@@ -20,6 +21,7 @@
 
 let
   version = "0.1.0";
+  webLock = lib.importJSON ./web/package-lock.json;
 
   web = buildNpmPackage {
     pname = "cadre-ai-web";
@@ -37,9 +39,33 @@ let
       ];
     };
 
-    npmDepsHash = "sha256-qH4s1Y+42OmJZYPD3OkttHup8GvO/MFm3+X+xu8UlpM=";
-    # pacote writes _cacache/tmp when unpacking git lockfile entries (@kleinbem/web-config).
-    makeCacheWritable = true;
+    # Read from package-lock.json, so a Dependabot lock bump needs no hash update.
+    npmDeps = importNpmLock {
+      # Not npmRoot: that copies all of web/ and rebuilds npmDeps on every source edit.
+      package = lib.importJSON ./web/package.json;
+      packageLock = webLock;
+      # A git dependency would be a symlink into the store, where npm can't chmod its bin.
+      # upstream: NixOS/nixpkgs#522083
+      packageSourceOverrides = lib.mapAttrs (
+        path: module:
+        let
+          # npm may write github: deps as git+ssh; CI and other users fetch anonymously.
+          url = lib.replaceStrings [ "ssh://git@github.com/" ] [ "https://github.com/" ] (
+            lib.removePrefix "git+" (lib.head (lib.splitString "#" module.resolved))
+          );
+          rev = lib.last (lib.splitString "#" module.resolved);
+        in
+        runCommand "${baseNameOf path}-${module.version}.tgz" { } ''
+          tar -czf "$out" --transform 's,^\.,package,S' -C ${
+            builtins.fetchGit {
+              inherit url rev;
+              allRefs = true;
+            }
+          } .
+        ''
+      ) (lib.filterAttrs (_: m: lib.hasPrefix "git+" (m.resolved or "")) webLock.packages);
+    };
+    inherit (importNpmLock) npmConfigHook;
 
     strictDeps = true;
     __structuredAttrs = true;
