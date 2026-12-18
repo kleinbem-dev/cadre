@@ -49,7 +49,10 @@ let
       packageSourceOverrides = lib.mapAttrs (
         path: module:
         let
-          url = lib.removePrefix "git+" (lib.head (lib.splitString "#" module.resolved));
+          # npm may write github: deps as git+ssh; CI and other users fetch anonymously.
+          url = lib.replaceStrings [ "ssh://git@github.com/" ] [ "https://github.com/" ] (
+            lib.removePrefix "git+" (lib.head (lib.splitString "#" module.resolved))
+          );
           rev = lib.last (lib.splitString "#" module.resolved);
         in
         runCommand "${baseNameOf path}-${module.version}.tgz" { } ''
