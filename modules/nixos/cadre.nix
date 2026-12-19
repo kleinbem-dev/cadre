@@ -172,7 +172,7 @@ in
       description = "Whether to install goose and cadre CLI, set up for the local node.";
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers)";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -370,7 +370,16 @@ in
           (lib.optional (pkgs ? braindump) pkgs.braindump)
           (lib.optional (pkgs ? buzz-cli) pkgs.buzz-cli)
           (lib.optional (pkgs ? buzz-dev-mcp) pkgs.buzz-dev-mcp)
+          (lib.optional (pkgs ? git-credential-nostr) pkgs.git-credential-nostr)
+          (lib.optional (pkgs ? git-sign-nostr) pkgs.git-sign-nostr)
+          (lib.optional (pkgs ? codecrucible) pkgs.codecrucible)
+          (lib.optional (pkgs ? agent-task-queue) pkgs.agent-task-queue)
+          (lib.optional (pkgs ? aittributor) pkgs.aittributor)
         ];
+        # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
+        sessionVariables = lib.mkIf (pkgs ? agent-task-queue) {
+          TASK_QUEUE_DATA_DIR = lib.mkDefault "$HOME/.local/state/agent-task-queue";
+        };
       })
       (lib.mkIf cfg.desktop.enable {
         systemPackages = lib.concatLists [

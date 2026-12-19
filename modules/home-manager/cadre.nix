@@ -301,7 +301,7 @@ in
       };
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers)";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -385,7 +385,16 @@ in
           (lib.optional (stack ? braindump) stack.braindump)
           (lib.optional (stack ? buzz-cli) stack.buzz-cli)
           (lib.optional (stack ? buzz-dev-mcp) stack.buzz-dev-mcp)
+          (lib.optional (stack ? git-credential-nostr) stack.git-credential-nostr)
+          (lib.optional (stack ? git-sign-nostr) stack.git-sign-nostr)
+          (lib.optional (stack ? codecrucible) stack.codecrucible)
+          (lib.optional (stack ? agent-task-queue) stack.agent-task-queue)
+          (lib.optional (stack ? aittributor) stack.aittributor)
         ];
+        # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
+        home.sessionVariables = lib.mkIf (stack ? agent-task-queue) {
+          TASK_QUEUE_DATA_DIR = lib.mkDefault "${config.xdg.stateHome}/agent-task-queue";
+        };
       })
 
       (lib.mkIf (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux) {

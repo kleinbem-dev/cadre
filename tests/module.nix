@@ -21,6 +21,11 @@ let
     ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
     braindump = final.writeShellScriptBin "braindump" "exit 0";
     buzz-dev-mcp = final.writeShellScriptBin "buzz-dev-mcp" "exit 0";
+    git-credential-nostr = final.writeShellScriptBin "git-credential-nostr" "exit 0";
+    git-sign-nostr = final.writeShellScriptBin "git-sign-nostr" "exit 0";
+    codecrucible = final.writeShellScriptBin "codecrucible" "exit 0";
+    agent-task-queue = final.writeShellScriptBin "agent-task-queue" "exit 0";
+    aittributor = final.writeShellScriptBin "aittributor" "exit 0";
   };
 
   nixos = pkgs.nixos {
@@ -379,8 +384,14 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/review
   test -x ${nixos.config.system.path}/bin/braindump
   test -x ${nixos.config.system.path}/bin/buzz-dev-mcp
+  test -x ${nixos.config.system.path}/bin/git-credential-nostr
+  test -x ${nixos.config.system.path}/bin/git-sign-nostr
+  test -x ${nixos.config.system.path}/bin/codecrucible
+  test -x ${nixos.config.system.path}/bin/agent-task-queue
+  test -x ${nixos.config.system.path}/bin/aittributor
   test -x ${nixos.config.system.path}/bin/berd
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
+  grep -q 'TASK_QUEUE_DATA_DIR="$HOME/.local/state/agent-task-queue"' ${nixos.config.system.build.setEnvironment}
 
   # autoStart = false: no WantedBy in unit
   if grep -q 'WantedBy=' ${noAutoUnit}/mesh-llm.service; then
