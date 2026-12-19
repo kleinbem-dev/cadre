@@ -391,6 +391,7 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/aittributor
   test -x ${nixos.config.system.path}/bin/berd
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
+  grep -q 'TASK_QUEUE_DATA_DIR="$HOME/.local/state/agent-task-queue"' ${nixos.config.system.build.setEnvironment}
 
   # autoStart = false: no WantedBy in unit
   if grep -q 'WantedBy=' ${noAutoUnit}/mesh-llm.service; then

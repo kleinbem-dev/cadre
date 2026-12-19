@@ -192,6 +192,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
   grep -q "GOOSE_TELEMETRY_OFF=\"1\"" ${files}/home-path/etc/profile.d/hm-session-vars.sh
+  grep -q "TASK_QUEUE_DATA_DIR=.*/.local/state/agent-task-queue" ${files}/home-path/etc/profile.d/hm-session-vars.sh
 
   # Declarative teammates written to ~/.config/cadre/agents.json
   test -f ${files}/home-files/.config/cadre/agents.json

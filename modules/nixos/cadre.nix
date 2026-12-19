@@ -376,6 +376,10 @@ in
           (lib.optional (pkgs ? agent-task-queue) pkgs.agent-task-queue)
           (lib.optional (pkgs ? aittributor) pkgs.aittributor)
         ];
+        # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
+        sessionVariables = lib.mkIf (pkgs ? agent-task-queue) {
+          TASK_QUEUE_DATA_DIR = lib.mkDefault "$HOME/.local/state/agent-task-queue";
+        };
       })
       (lib.mkIf cfg.desktop.enable {
         systemPackages = lib.concatLists [

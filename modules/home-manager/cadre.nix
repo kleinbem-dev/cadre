@@ -391,6 +391,10 @@ in
           (lib.optional (stack ? agent-task-queue) stack.agent-task-queue)
           (lib.optional (stack ? aittributor) stack.aittributor)
         ];
+        # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
+        home.sessionVariables = lib.mkIf (stack ? agent-task-queue) {
+          TASK_QUEUE_DATA_DIR = lib.mkDefault "${config.xdg.stateHome}/agent-task-queue";
+        };
       })
 
       (lib.mkIf (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux) {
