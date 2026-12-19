@@ -23,6 +23,11 @@ in
   block-review = pick "block-review";
   ai-rules = pick "ai-rules";
   braindump = pick "braindump";
+  git-credential-nostr = pick "git-credential-nostr";
+  git-sign-nostr = pick "git-sign-nostr";
+  codecrucible = pick "codecrucible";
+  agent-task-queue = pick "agent-task-queue";
+  aittributor = pick "aittributor";
   cadre-ai = final.callPackage ./package.nix { };
   cadre = final.cadre-ai;
   cadre-web = final.cadre-ai.web;

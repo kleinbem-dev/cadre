@@ -85,6 +85,11 @@
             block-review = null;
             ai-rules = null;
             braindump = null;
+            git-credential-nostr = null;
+            git-sign-nostr = null;
+            codecrucible = null;
+            agent-task-queue = null;
+            aittributor = null;
           };
           cadre = pkgs.callPackage ./package.nix {
             mesh-llm = pick "mesh-llm";

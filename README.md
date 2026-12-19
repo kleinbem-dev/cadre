@@ -104,7 +104,7 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
           services.cadre = {
             enable = true;
             autoStart = true; # or false on workstations so idle memory doesn't starve builds
-            tools.enable = true; # installs block-review, ai-rules, braindump, buzz-cli, buzz-dev-mcp
+            tools.enable = true; # Block toolkit: review, ai-rules, braindump, codecrucible, buzz-cli, Nostr git helpers, …
             desktop.enable = true; # installs Berd GUI and Buzz chat alongside CLI
             backend = "mesh"; # or "ollama"
             models = [ "Qwen3-14B-Q4_K_M" ];
@@ -195,6 +195,8 @@ Run `cadre` as a user service without needing NixOS:
 | **`buzz-app`**, **`buzz-cli`**, **`buzz-relay`**, **`buzz-acp`**, **`buzz-dev-mcp`** | Self-hosted Nostr team chat, relay (`nixosModules.buzz-relay`), ACP bridge, and MCP server |
 | **`berd`** | Native desktop workspace for local Goose agents |
 | **`block-review`**, **`ai-rules`**, **`braindump`** | Local git diff reviewer (`review`), cross-agent rule manager, and session exporter |
+| **`codecrucible`**, **`agent-task-queue`**, **`aittributor`** | LLM security audit with SARIF output, MCP queue for agents' expensive commands, and AI-attribution commit hook |
+| **`git-credential-nostr`**, **`git-sign-nostr`** | Git login and commit signing for Buzz's Nostr-hosted repositories |
 
 ---
 

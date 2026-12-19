@@ -24,6 +24,11 @@ let
       ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
       braindump = final.writeShellScriptBin "braindump" "exit 0";
       buzz-dev-mcp = final.writeShellScriptBin "buzz-dev-mcp" "exit 0";
+      git-credential-nostr = final.writeShellScriptBin "git-credential-nostr" "exit 0";
+      git-sign-nostr = final.writeShellScriptBin "git-sign-nostr" "exit 0";
+      codecrucible = final.writeShellScriptBin "codecrucible" "exit 0";
+      agent-task-queue = final.writeShellScriptBin "agent-task-queue" "exit 0";
+      aittributor = final.writeShellScriptBin "aittributor" "exit 0";
     }
   );
 
@@ -178,6 +183,11 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test -x ${files}/home-path/bin/review
   test -x ${files}/home-path/bin/braindump
   test -x ${files}/home-path/bin/buzz-dev-mcp
+  test -x ${files}/home-path/bin/git-credential-nostr
+  test -x ${files}/home-path/bin/git-sign-nostr
+  test -x ${files}/home-path/bin/codecrucible
+  test -x ${files}/home-path/bin/agent-task-queue
+  test -x ${files}/home-path/bin/aittributor
   test -x ${files}/home-path/bin/berd
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
