@@ -301,7 +301,7 @@ in
       };
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp)";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -384,6 +384,7 @@ in
           (lib.optional (stack ? ai-rules) stack.ai-rules)
           (lib.optional (stack ? braindump) stack.braindump)
           (lib.optional (stack ? buzz-cli) stack.buzz-cli)
+          (lib.optional (stack ? buzz-dev-mcp) stack.buzz-dev-mcp)
         ];
       })
 

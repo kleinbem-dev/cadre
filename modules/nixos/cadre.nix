@@ -172,7 +172,7 @@ in
       description = "Whether to install goose and cadre CLI, set up for the local node.";
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp)";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -369,6 +369,7 @@ in
           (lib.optional (pkgs ? ai-rules) pkgs.ai-rules)
           (lib.optional (pkgs ? braindump) pkgs.braindump)
           (lib.optional (pkgs ? buzz-cli) pkgs.buzz-cli)
+          (lib.optional (pkgs ? buzz-dev-mcp) pkgs.buzz-dev-mcp)
         ];
       })
       (lib.mkIf cfg.desktop.enable {

@@ -68,9 +68,12 @@
           isAvailable =
             name:
             upstream ? ${name} || (pkgs ? ${name} && lib.meta.availableOn { inherit system; } pkgs.${name});
-          # Free redistributable stack (check.yaml pushes packages.<system> to cache.kleinbem.dev).
+          # Redistributable stack: check.yaml pushes all but the CUDA/ROCm builds to cache.kleinbem.dev.
           stack = lib.filterAttrs (name: _: isAvailable name) {
             mesh-llm = null;
+            mesh-llm-cuda = null;
+            mesh-llm-rocm = null;
+            mesh-llm-vulkan = null;
             buzz-app = null;
             buzz-cli = null;
             buzz-relay = null;
