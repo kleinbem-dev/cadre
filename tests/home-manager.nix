@@ -23,6 +23,7 @@ let
       block-review = final.writeShellScriptBin "review" "exit 0";
       ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
       braindump = final.writeShellScriptBin "braindump" "exit 0";
+      buzz-dev-mcp = final.writeShellScriptBin "buzz-dev-mcp" "exit 0";
     }
   );
 
@@ -176,6 +177,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test -x ${files}/home-path/bin/amp-acp
   test -x ${files}/home-path/bin/review
   test -x ${files}/home-path/bin/braindump
+  test -x ${files}/home-path/bin/buzz-dev-mcp
   test -x ${files}/home-path/bin/berd
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop

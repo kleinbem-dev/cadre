@@ -20,6 +20,7 @@ let
     block-review = final.writeShellScriptBin "review" "exit 0";
     ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
     braindump = final.writeShellScriptBin "braindump" "exit 0";
+    buzz-dev-mcp = final.writeShellScriptBin "buzz-dev-mcp" "exit 0";
   };
 
   nixos = pkgs.nixos {
@@ -377,6 +378,7 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/pi-acp
   test -x ${nixos.config.system.path}/bin/review
   test -x ${nixos.config.system.path}/bin/braindump
+  test -x ${nixos.config.system.path}/bin/buzz-dev-mcp
   test -x ${nixos.config.system.path}/bin/berd
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
 
