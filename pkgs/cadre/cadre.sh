@@ -217,6 +217,11 @@ if [ -n "$agent_id" ]; then
     fi
   fi
   agent_system_prompt=$(jq -r '.systemPrompt // empty' <<<"$matched_json")
+  # Other harnesses run as Buzz agents; a terminal session is always goose.
+  agent_harness=$(jq -r '.harness // "goose"' <<<"$matched_json")
+  if [ "$agent_harness" != "goose" ] && [ "$subcommand" = "session" ]; then
+    echo "Note: $agent_id is declared with harness $agent_harness; this session runs goose with its backend, model and prompt." >&2
+  fi
 fi
 
 if [ "$subcommand" = "agents" ]; then

@@ -339,7 +339,9 @@ if [ -n "$CADRE_SCRIPT" ]; then
 
   # `--agent @reviewer` selects ollama backend, model, and `--system` prompt from agents.json
   : >"$STUB_OUT"
-  PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --agent @reviewer --port "$ollama_port" >/dev/null
+  agent_err=$({ PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --agent @reviewer --port "$ollama_port" >/dev/null; } 2>&1)
+  grep -q "declared with harness pi-acp; this session runs goose" <<<"$agent_err" ||
+    fail "--agent @reviewer did not note its pi-acp harness: $agent_err"
   grep -q "PROVIDER=ollama MODEL=qwen2.5-coder:7b" "$STUB_OUT" ||
     fail "--agent @reviewer did not select ollama/model: $(cat "$STUB_OUT")"
   grep -q -- "--system Focus on security invariants." "$STUB_OUT" ||

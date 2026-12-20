@@ -83,7 +83,8 @@ let
     };
 
   # Codex warns in every reply about a model missing from its catalogue, so the
-  # agent's model gets an entry with Codex's own instructions for unknown models.
+  # agent's model gets an entry with Codex's own instructions for unknown models
+  # (no-link: by design, the catalogue lists only OpenAI's models).
   codexCatalog =
     agent:
     pkgs.runCommand "codex-models.json" { nativeBuildInputs = [ pkgs.jq ]; } ''

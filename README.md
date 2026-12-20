@@ -13,7 +13,7 @@
 **`cadre`** brings private, autonomous AI teammates directly onto your machines and into your team channels.
 Powered by [Goose](https://github.com/aaif-goose/goose) and Agent Client Protocol (ACP) adapters (`goose`, `buzz-agent`, `pi-acp`, `codex-acp`, plus the cloud-backed `amp-acp` and `claude-agent-acp`), and backed by your choice of local compute—whether a single [Ollama](https://ollama.ai) instance on your laptop or a distributed [MeshLLM](https://github.com/Mesh-LLM/mesh-llm) cluster split across your GPU boxes.
 
-No cloud API keys required (only `amp-acp` and `claude-agent-acp` use one, for their vendor's models). No telemetry. Inference runs entirely on your hardware (Buzz agents talk only to your configured relays and whatever network resources their tools access).
+No cloud API keys required (only `amp-acp` and `claude-agent-acp` use one, for their vendor's models). No telemetry. With the local harnesses, inference runs entirely on your hardware (Buzz agents talk only to your configured relays and whatever network resources their tools access).
 
 ```bash
 nix run github:kleinbem-dev/cadre
