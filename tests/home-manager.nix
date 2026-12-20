@@ -281,7 +281,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/berd
   # Only where nixpkgs builds it (x86_64-linux).
   ${
-    if pkgs.stdenv.hostPlatform.isx86_64 then "test -x" else "test ! -e"
+    if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then "test -x" else "test ! -e"
   } ${files}/home-path/bin/goose-desktop
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
