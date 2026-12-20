@@ -515,6 +515,10 @@ in
           lib.concatLists [
             (lib.optional (stack ? berd) stack.berd)
             (lib.optional (stack ? buzz-app) stack.buzz-app)
+            # Goose's own desktop app; it reads the same config.yaml as the CLI.
+            (lib.optional (
+              pkgs ? goose-desktop && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.goose-desktop
+            ) pkgs.goose-desktop)
           ]
         );
         xdg.desktopEntries = lib.mkMerge [
