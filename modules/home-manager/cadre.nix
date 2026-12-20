@@ -118,8 +118,66 @@ let
       timeout
       ;
   }) cfg.goose.extensions;
+
+  # home-manager's shared programs.mcp.servers, which claude-code, codex, opencode and
+  # others read too. Older home-manager has neither the option nor lib.hm.mcp.
+  mcpLib = lib.hm.mcp or { };
+  mcpServers = lib.optionalAttrs (
+    cfg.goose.enableMcpIntegration && (config.programs.mcp.enable or false)
+  ) config.programs.mcp.servers;
+  # home-manager writes `{env:NAME}`; goose expands `${NAME}`, for names in env_keys.
+  envRefs =
+    v: lib.concatLists (lib.filter lib.isList (builtins.split "\\{env:([A-Za-z_][A-Za-z0-9_]*)}" v));
+  toGooseRefs =
+    v:
+    let
+      refs = envRefs v;
+    in
+    builtins.replaceStrings (map (n: "{env:${n}}") refs) (map (n: "\${${n}}") refs) v;
+  hasFileRefs = server: lib.any (v: lib.isAttrs v && v ? file) (lib.attrValues (server.env or { }));
+  # File-backed env values: a wrapper reads them when goose starts the server.
+  mcpExtension =
+    name: server:
+    let
+      local =
+        if mcpLib ? wrapEnvFilesCommand then
+          mcpLib.wrapEnvFilesCommand { inherit pkgs name; } server
+        else
+          server;
+      enabled = if mcpLib ? resolveEnabled then mcpLib.resolveEnabled server else server.enabled or null;
+    in
+    {
+      inherit name;
+      enabled = if enabled == null then true else enabled;
+      timeout = 300;
+    }
+    // (
+      if server.url or null != null then
+        {
+          type = "streamable_http";
+          uri = toGooseRefs server.url;
+          headers = lib.mapAttrs (_: toGooseRefs) (server.headers or { });
+        }
+        // (
+          let
+            keys = lib.unique (
+              lib.concatMap envRefs ([ server.url ] ++ lib.attrValues (server.headers or { }))
+            );
+          in
+          lib.optionalAttrs (keys != [ ]) { env_keys = keys; }
+        )
+      else
+        {
+          type = "stdio";
+          cmd = toString local.command;
+          args = local.args or [ ];
+          envs = lib.filterAttrs (_: v: !lib.isAttrs v) (local.env or { });
+        }
+    );
+  allGooseExtensions = lib.mapAttrs mcpExtension mcpServers // gooseExtensions;
+
   gooseSettings = lib.foldl' lib.recursiveUpdate { } [
-    (lib.optionalAttrs (cfg.goose.extensions != { }) { extensions = gooseExtensions; })
+    (lib.optionalAttrs (allGooseExtensions != { }) { extensions = allGooseExtensions; })
     (lib.optionalAttrs (cfg.goose.model != null) {
       providers.cadre = {
         enabled = true;
@@ -285,6 +343,18 @@ in
         '';
       };
 
+      enableMcpIntegration = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Whether to add home-manager's {option}`programs.mcp.servers` to Goose as
+          extensions: local ones as `stdio`, remote ones (`url`) as
+          `streamable_http`. Env values from files (`env.<name>.file`) are read
+          by a wrapper when Goose starts the server, so they stay out of the Nix
+          store. `goose.extensions` wins on a name both declare.
+        '';
+      };
+
       extensions = lib.mkOption {
         type = lib.types.attrsOf (
           lib.types.submodule {
@@ -373,6 +443,10 @@ in
             assertion = builtins.match "^[a-zA-Z0-9_-]+$" name != null;
             message = "services.cadre.agents name '${name}' must match ^[a-zA-Z0-9_-]+$";
           }) cfg.agents)
+          ++ (lib.mapAttrsToList (name: server: {
+            assertion = mcpLib ? wrapEnvFilesCommand || !hasFileRefs server;
+            message = "programs.mcp.servers.${name}: env values from files need a newer home-manager (lib.hm.mcp.wrapEnvFilesCommand) for services.cadre.goose.enableMcpIntegration.";
+          }) mcpServers)
           ++ (lib.mapAttrsToList (name: agent: {
             assertion = harnessPkgFor agent.harness != null;
             message = "services.cadre.agents.${name}: harness package '${agent.harness}' is unavailable on ${hostSystem}.";

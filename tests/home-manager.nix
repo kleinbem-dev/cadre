@@ -170,6 +170,56 @@ let
   filesOnHost = homeOnHost.activationPackage;
   onHost = homeOnHost.config.services.cadre;
 
+  # programs.mcp.servers shared with goose: local, remote, file-backed secret, switched off.
+  homeMcp = home-manager.lib.homeManagerConfiguration {
+    pkgs = testPkgs;
+    modules = [
+      module
+      {
+        home = {
+          username = "grace";
+          homeDirectory = "/home/grace";
+          stateVersion = "26.05";
+        };
+        programs.mcp = {
+          enable = true;
+          servers = {
+            local = {
+              command = "local-mcp";
+              args = [ "--stdio" ];
+              env.PLAIN = "1";
+            };
+            secret = {
+              command = "secret-mcp";
+              args = [ "serve" ];
+              env.TOKEN.file = "/run/secrets/token";
+            };
+            remote = {
+              url = "https://mcp.example.com/mcp";
+              headers = {
+                X-Team = "cadre";
+                Authorization = "Bearer {env:MCP_TOKEN}";
+              };
+            };
+            off = {
+              command = "off-mcp";
+              enabled = false;
+            };
+            both.command = "from-mcp";
+          };
+        };
+        services.cadre = {
+          enable = true;
+          goose = {
+            enableMcpIntegration = true;
+            extensions.both.cmd = "from-cadre";
+          };
+        };
+      }
+    ];
+  };
+  filesMcp = homeMcp.activationPackage;
+
   moduleWithoutLegacy = import ../modules/home-manager/cadre.nix {
     packages.${pkgs.stdenv.hostPlatform.system} = {
       cadre = pkgs.callPackage ../package.nix { mesh-llm = null; };
@@ -353,6 +403,28 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   ln -sf config.yaml $goose/edge/link.yaml
   "$merge" $goose/edge/link.yaml $goose/edge/none.json $goose/edge/state.json
   test -L $goose/edge/link.yaml
+
+  # programs.mcp.servers as goose extensions
+  mcp=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${filesMcp}/activate | head -n1)
+  test "$(yq -oy '.extensions.local.type' $mcp)" = stdio
+  test "$(yq -oy '.extensions.local.cmd' $mcp)" = local-mcp
+  test "$(yq -oy '.extensions.local.args[0]' $mcp)" = --stdio
+  test "$(yq -oy '.extensions.local.envs.PLAIN' $mcp)" = 1
+  test "$(yq -oy '.extensions.local.enabled' $mcp)" = true
+  test "$(yq -oy '.extensions.remote.type' $mcp)" = streamable_http
+  test "$(yq -oy '.extensions.remote.uri' $mcp)" = https://mcp.example.com/mcp
+  test "$(yq -oy '.extensions.remote.headers.X-Team' $mcp)" = cadre
+  # {env:NAME} becomes goose's ''${NAME}, resolved from the environment at start.
+  test "$(yq -oy '.extensions.remote.headers.Authorization' $mcp)" = 'Bearer ''${MCP_TOKEN}'
+  test "$(yq -oy '.extensions.remote.env_keys[0]' $mcp)" = MCP_TOKEN
+  test "$(yq -oy '.extensions.local.env_keys' $mcp)" = null
+  test "$(yq -oy '.extensions.off.enabled' $mcp)" = false
+  test "$(yq -oy '.extensions.both.cmd' $mcp)" = from-cadre
+  # The secret stays out of the config: a wrapper reads the file at start.
+  test "$(yq -oy '.extensions.secret.envs.TOKEN' $mcp)" = null
+  wrapper=$(yq -oy '.extensions.secret.cmd' $mcp)
+  grep -q '/run/secrets/token' "$wrapper"
+  grep -q 'secret-mcp' "$wrapper"
 
   # node.enable = false: no backend service, the CLI and the Goose provider stay
   test ! -e ${filesClient}/home-files/.config/systemd/user/mesh-llm.service
