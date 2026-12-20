@@ -279,7 +279,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/agent-task-queue
   test -x ${files}/home-path/bin/aittributor
   test -x ${files}/home-path/bin/berd
-  test -x ${files}/home-path/bin/goose-desktop
+  # Only where nixpkgs builds it (x86_64-linux).
+  ${
+    if pkgs.stdenv.hostPlatform.isx86_64 then "test -x" else "test ! -e"
+  } ${files}/home-path/bin/goose-desktop
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
   grep -q "GOOSE_TELEMETRY_OFF=\"1\"" ${files}/home-path/etc/profile.d/hm-session-vars.sh

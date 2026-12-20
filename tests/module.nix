@@ -393,7 +393,10 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/agent-task-queue
   test -x ${nixos.config.system.path}/bin/aittributor
   test -x ${nixos.config.system.path}/bin/berd
-  test -x ${nixos.config.system.path}/bin/goose-desktop
+  # Only where nixpkgs builds it (x86_64-linux).
+  ${
+    if pkgs.stdenv.hostPlatform.isx86_64 then "test -x" else "test ! -e"
+  } ${nixos.config.system.path}/bin/goose-desktop
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
   grep -q 'TASK_QUEUE_DATA_DIR="$HOME/.local/state/agent-task-queue"' ${nixos.config.system.build.setEnvironment}
 
