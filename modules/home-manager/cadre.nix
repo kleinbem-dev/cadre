@@ -125,6 +125,15 @@ let
   mcpServers = lib.optionalAttrs (
     cfg.goose.enableMcpIntegration && (config.programs.mcp.enable or false)
   ) config.programs.mcp.servers;
+  # home-manager writes `{env:NAME}`; goose expands `${NAME}`, for names in env_keys.
+  envRefs =
+    v: lib.concatLists (lib.filter lib.isList (builtins.split "\\{env:([A-Za-z_][A-Za-z0-9_]*)}" v));
+  toGooseRefs =
+    v:
+    let
+      refs = envRefs v;
+    in
+    builtins.replaceStrings (map (n: "{env:${n}}") refs) (map (n: "\${${n}}") refs) v;
   hasFileRefs = server: lib.any (v: lib.isAttrs v && v ? file) (lib.attrValues (server.env or { }));
   # File-backed env values: a wrapper reads them when goose starts the server.
   mcpExtension =
@@ -146,9 +155,17 @@ let
       if server.url or null != null then
         {
           type = "streamable_http";
-          uri = server.url;
-          headers = server.headers or { };
+          uri = toGooseRefs server.url;
+          headers = lib.mapAttrs (_: toGooseRefs) (server.headers or { });
         }
+        // (
+          let
+            keys = lib.unique (
+              lib.concatMap envRefs ([ server.url ] ++ lib.attrValues (server.headers or { }))
+            );
+          in
+          lib.optionalAttrs (keys != [ ]) { env_keys = keys; }
+        )
       else
         {
           type = "stdio";

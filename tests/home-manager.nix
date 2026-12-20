@@ -196,7 +196,10 @@ let
             };
             remote = {
               url = "https://mcp.example.com/mcp";
-              headers.X-Team = "cadre";
+              headers = {
+                X-Team = "cadre";
+                Authorization = "Bearer {env:MCP_TOKEN}";
+              };
             };
             off = {
               command = "off-mcp";
@@ -411,6 +414,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test "$(yq -oy '.extensions.remote.type' $mcp)" = streamable_http
   test "$(yq -oy '.extensions.remote.uri' $mcp)" = https://mcp.example.com/mcp
   test "$(yq -oy '.extensions.remote.headers.X-Team' $mcp)" = cadre
+  # {env:NAME} becomes goose's ''${NAME}, resolved from the environment at start.
+  test "$(yq -oy '.extensions.remote.headers.Authorization' $mcp)" = 'Bearer ''${MCP_TOKEN}'
+  test "$(yq -oy '.extensions.remote.env_keys[0]' $mcp)" = MCP_TOKEN
+  test "$(yq -oy '.extensions.local.env_keys' $mcp)" = null
   test "$(yq -oy '.extensions.off.enabled' $mcp)" = false
   test "$(yq -oy '.extensions.both.cmd' $mcp)" = from-cadre
   # The secret stays out of the config: a wrapper reads the file at start.
