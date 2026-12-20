@@ -8,11 +8,17 @@
   config,
   lib,
   pkgs,
+  osConfig ? null,
   ...
 }:
 
 let
   cfg = config.services.cadre;
+  # NixOS services.cadre on the same machine: its node serves this user too, and the
+  # packages it installs system-wide aren't installed a second time.
+  host = if osConfig == null then { } else osConfig.services.cadre or { };
+  hostNode = host.enable or false;
+  hostInstalls = part: hostNode && (host.${part}.enable or false);
   agentsLib = import ../shared/agents.nix { inherit lib; };
   hostSystem = pkgs.stdenv.hostPlatform.system;
   flakePkgs = packages.${hostSystem} // (legacyPackages.${hostSystem} or { });
@@ -110,9 +116,17 @@ let
       timeout
       ;
   }) cfg.goose.extensions;
-  gooseSettings = lib.recursiveUpdate (lib.optionalAttrs (cfg.goose.extensions != { }) {
-    extensions = gooseExtensions;
-  }) cfg.goose.settings;
+  gooseSettings = lib.foldl' lib.recursiveUpdate { } [
+    (lib.optionalAttrs (cfg.goose.extensions != { }) { extensions = gooseExtensions; })
+    (lib.optionalAttrs (cfg.goose.model != null) {
+      providers.cadre = {
+        enabled = true;
+        configured = true;
+        inherit (cfg.goose) model;
+      };
+    })
+    cfg.goose.settings
+  ];
   gooseMerge = pkgs.writeShellApplication {
     name = "cadre-goose-merge";
     runtimeInputs = [
@@ -153,7 +167,8 @@ in
         "mesh"
         "ollama"
       ];
-      default = "mesh";
+      default = if hostNode then host.backend or "mesh" else "mesh";
+      defaultText = lib.literalMD "`osConfig.services.cadre.backend` where that is enabled, else `\"mesh\"`";
       description = ''
         The local inference backend: mesh (MeshLLM) or ollama.
         With Ollama, ensure your selected model is pulled before first launch
@@ -163,14 +178,15 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = stack.mesh-llm;
-      defaultText = lib.literalExpression "cadre.packages.\${system}.mesh-llm";
+      default = if hostNode then host.package or stack.mesh-llm else stack.mesh-llm;
+      defaultText = lib.literalMD "`osConfig.services.cadre.package` where that is enabled, else `cadre.packages.\${system}.mesh-llm`";
       description = "The MeshLLM package, with the native runtimes your GPU needs (when using mesh backend).";
     };
 
     models = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ ];
+      default = if hostNode then host.models or [ ] else [ ];
+      defaultText = lib.literalMD "`osConfig.services.cadre.models` where that is enabled, else `[ ]`";
       example = [ "Qwen3-8B-Q4_K_M" ];
       description = ''
         Models this node serves. For the mesh backend (`backend = "mesh"`),
@@ -203,12 +219,13 @@ in
 
     node.enable = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = !hostNode;
+      defaultText = lib.literalExpression "!osConfig.services.cadre.enable";
       description = ''
-        Whether to run the inference backend as this user's service. Turn it off
-        where something else already serves the local API, such as NixOS
-        `services.cadre` on the same machine: the CLI, the Goose provider, the
-        teammates and the desktop entries then use that one.
+        Whether to run the inference backend as this user's service. Off where
+        something else already serves the local API, such as NixOS
+        `services.cadre` on the same machine (the default there): the CLI, the
+        Goose provider, the teammates and the desktop entries then use that one.
       '';
     };
 
@@ -228,6 +245,17 @@ in
         type = lib.types.bool;
         default = true;
         description = "Whether to install goose and cadre CLI, set up for the local node.";
+      };
+
+      model = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = lib.findFirst (_: true) null cfg.models;
+        defaultText = lib.literalMD "the first of `services.cadre.models`, if any";
+        example = "Qwen3-8B-Q4_K_M";
+        description = ''
+          Model Goose's `cadre` provider asks the local node for, enforced in
+          `config.yaml` like `goose.settings`. `null` leaves it to `goose configure`.
+        '';
       };
 
       settings = lib.mkOption {
@@ -352,14 +380,17 @@ in
       })
 
       (lib.mkIf
-        (cfg.goose.enable || cfg.tools.enable || (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux))
+        (
+          (cfg.goose.enable || cfg.tools.enable || (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux))
+          && !(hostInstalls "goose" || hostInstalls "tools" || hostInstalls "desktop")
+        )
         {
           home.packages = [ cadrePkg ];
         }
       )
 
       (lib.mkIf cfg.goose.enable {
-        home.packages = [ stack.goose-cli ];
+        home.packages = lib.mkIf (!hostInstalls "goose") [ stack.goose-cli ];
         # goose otherwise asks to share usage data, with yes preselected.
         home.sessionVariables = {
           GOOSE_TELEMETRY_OFF = lib.mkDefault "1";
@@ -379,18 +410,20 @@ in
       })
 
       (lib.mkIf cfg.tools.enable {
-        home.packages = lib.concatLists [
-          (lib.optional (stack ? block-review) stack.block-review)
-          (lib.optional (stack ? ai-rules) stack.ai-rules)
-          (lib.optional (stack ? braindump) stack.braindump)
-          (lib.optional (stack ? buzz-cli) stack.buzz-cli)
-          (lib.optional (stack ? buzz-dev-mcp) stack.buzz-dev-mcp)
-          (lib.optional (stack ? git-credential-nostr) stack.git-credential-nostr)
-          (lib.optional (stack ? git-sign-nostr) stack.git-sign-nostr)
-          (lib.optional (stack ? codecrucible) stack.codecrucible)
-          (lib.optional (stack ? agent-task-queue) stack.agent-task-queue)
-          (lib.optional (stack ? aittributor) stack.aittributor)
-        ];
+        home.packages = lib.mkIf (!hostInstalls "tools") (
+          lib.concatLists [
+            (lib.optional (stack ? block-review) stack.block-review)
+            (lib.optional (stack ? ai-rules) stack.ai-rules)
+            (lib.optional (stack ? braindump) stack.braindump)
+            (lib.optional (stack ? buzz-cli) stack.buzz-cli)
+            (lib.optional (stack ? buzz-dev-mcp) stack.buzz-dev-mcp)
+            (lib.optional (stack ? git-credential-nostr) stack.git-credential-nostr)
+            (lib.optional (stack ? git-sign-nostr) stack.git-sign-nostr)
+            (lib.optional (stack ? codecrucible) stack.codecrucible)
+            (lib.optional (stack ? agent-task-queue) stack.agent-task-queue)
+            (lib.optional (stack ? aittributor) stack.aittributor)
+          ]
+        );
         # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
         home.sessionVariables = lib.mkIf (stack ? agent-task-queue) {
           TASK_QUEUE_DATA_DIR = lib.mkDefault "${config.xdg.stateHome}/agent-task-queue";
@@ -398,10 +431,12 @@ in
       })
 
       (lib.mkIf (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux) {
-        home.packages = lib.concatLists [
-          (lib.optional (stack ? berd) stack.berd)
-          (lib.optional (stack ? buzz-app) stack.buzz-app)
-        ];
+        home.packages = lib.mkIf (!hostInstalls "desktop") (
+          lib.concatLists [
+            (lib.optional (stack ? berd) stack.berd)
+            (lib.optional (stack ? buzz-app) stack.buzz-app)
+          ]
+        );
         xdg.desktopEntries = lib.mkMerge [
           (lib.optionalAttrs (stack ? berd) {
             cadre-berd = {

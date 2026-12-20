@@ -88,6 +88,26 @@ nix run github:kleinbem-dev/cadre -- chat
 
 ---
 
+## Add It to Your Flake
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    cadre.url = "github:kleinbem-dev/cadre";
+  };
+}
+```
+
+Then import one module, or both:
+
+- **`cadre.nixosModules.default`:** the node as a system service, plus packages for every user. It applies `cadre.overlays.default` itself.
+- **`cadre.homeManagerModules.default`:** goose, the tools and desktop apps for one user, on NixOS, any Linux or macOS. On NixOS, users opt in one by one.
+
+With both on one NixOS machine, the home-manager module picks up the system node: it doesn't start a second one, uses its backend, package and models, and doesn't install again what `services.cadre` already installs system-wide.
+
+---
+
 ## Fleet Setup (NixOS)
 
 Run `cadre` as a system service on your machines (and optionally self-host a Buzz relay via `cadre.nixosModules.buzz-relay`):
@@ -152,7 +172,7 @@ On a system with an ephemeral root, keep `config.services.cadre.stateDirectories
 
 ## Any Linux or macOS (Home Manager)
 
-Run `cadre` as a user service without needing NixOS:
+Run `cadre` as a user service without needing NixOS. On NixOS with `services.cadre` enabled, the same module follows the system node instead of running its own:
 
 ```nix
 {
@@ -175,7 +195,7 @@ Run `cadre` as a user service without needing NixOS:
     goose.extensions.buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
     # goose.settings.GOOSE_MODE = "smart_approve"; # any other config.yaml key
 
-    # node.enable = false; # the machine already runs services.cadre: just use its node
+    # goose.model = "Qwen3-8B-Q4_K_M"; # defaults to the first of models; null leaves it to `goose configure`
   };
 }
 ```

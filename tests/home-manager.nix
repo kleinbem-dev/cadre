@@ -7,6 +7,7 @@
 }:
 
 let
+  inherit (pkgs) lib;
   # Stub external C++/Rust/Go binaries (evaluated in `packages.*`) so headless HM checks stay fast on CI runners;
   # leave `pi-acp` and `amp-acp` unstubbed so `packages` and `legacyPackages` wiring is exercised end-to-end.
   testPkgs = pkgs.extend (
@@ -136,6 +137,37 @@ let
     }).activationPackage;
   filesClient = clientOf "mesh";
   filesClientOllama = clientOf "ollama";
+
+  # A user on a NixOS host whose services.cadre runs the node and installs goose and the tools.
+  homeOnHost = home-manager.lib.homeManagerConfiguration {
+    pkgs = testPkgs;
+    extraSpecialArgs.osConfig.services.cadre = {
+      enable = true;
+      backend = "ollama";
+      package = testPkgs.hello;
+      models = [ "HostModel" ];
+      goose.enable = true;
+      tools.enable = true;
+      desktop.enable = false;
+    };
+    modules = [
+      module
+      {
+        home = {
+          username = "frank";
+          homeDirectory = "/home/frank";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          tools.enable = true;
+          desktop.enable = true;
+        };
+      }
+    ];
+  };
+  filesOnHost = homeOnHost.activationPackage;
+  onHost = homeOnHost.config.services.cadre;
 
   moduleWithoutLegacy = import ../modules/home-manager/cadre.nix {
     packages.${pkgs.stdenv.hostPlatform.system} = {
@@ -303,6 +335,23 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
     echo "Expected no WantedBy in ollama service when autoStart is false" >&2
     exit 1
   fi
+
+  # On a host running services.cadre: its node, backend and models; nothing it installs twice.
+  test "${lib.boolToString onHost.node.enable}" = false
+  test "${onHost.backend}" = ollama
+  test "${onHost.package.pname}" = hello
+  test "${onHost.goose.model}" = HostModel
+  test ! -e ${filesOnHost}/home-files/.config/systemd/user/ollama.service
+  test ! -e ${filesOnHost}/home-path/bin/goose
+  test ! -e ${filesOnHost}/home-path/bin/review
+  test ! -e ${filesOnHost}/home-path/bin/cadre
+  test -x ${filesOnHost}/home-path/bin/berd
+  test -f ${filesOnHost}/home-files/.config/goose/custom_providers/cadre.json
+  hostDeclared=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${filesOnHost}/activate | head -n1)
+  test "$(yq -oy '.providers.cadre.model' "$hostDeclared")" = HostModel
+
+  # goose.model defaults to the first of models
+  test "$(yq -oy '.providers.cadre.model' "$declared")" = Qwen3-8B-Q4_K_M
 
   touch $out
 ''
