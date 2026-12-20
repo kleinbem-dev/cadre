@@ -194,6 +194,7 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     # (Goose keeps writing that file; only the declared keys are enforced):
     goose.extensions.buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
     # goose.settings.GOOSE_MODE = "smart_approve"; # any other config.yaml key
+    # goose.enableMcpIntegration = true; # also home-manager's programs.mcp.servers (shared with claude-code, codex, …)
 
     # goose.model = "Qwen3-8B-Q4_K_M"; # defaults to the first of models; null leaves it to `goose configure`
   };
