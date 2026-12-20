@@ -160,6 +160,7 @@ let
         };
         services.cadre = {
           enable = true;
+          agents.helper.harness = "goose";
           tools.enable = true;
           desktop.enable = true;
         };

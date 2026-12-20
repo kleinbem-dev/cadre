@@ -78,7 +78,9 @@ let
     .${h};
 
   agentHarnessPkgs = lib.unique (
-    lib.filter (p: p != null) (map (a: harnessPkgFor a.harness) (lib.attrValues cfg.agents))
+    lib.filter (p: p != null && !(hostInstalls "goose" && p == stack.goose-cli)) (
+      map (a: harnessPkgFor a.harness) (lib.attrValues cfg.agents)
+    )
   );
 
   providerConfig = {
