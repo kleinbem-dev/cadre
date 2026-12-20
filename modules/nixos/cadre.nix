@@ -36,6 +36,8 @@ let
       buzz-agent = pkgs.buzz-agent or null;
       pi-acp = pkgs.pi-acp or null;
       amp-acp = pkgs.amp-acp or null;
+      codex-acp = pkgs.codex-acp or null;
+      claude-agent-acp = pkgs.claude-agent-acp or null;
     }
     .${h};
 
@@ -230,7 +232,7 @@ in
       }) cfg.agents)
       ++ (lib.mapAttrsToList (name: agent: {
         assertion = harnessPkgFor agent.harness != null;
-        message = "services.cadre.agents.${name}: harness package '${agent.harness}' is unavailable (for unfree harnesses such as 'amp-acp', enable allowUnfree).";
+        message = "services.cadre.agents.${name}: harness package '${agent.harness}' is unavailable (for unfree harnesses such as 'amp-acp' and 'claude-agent-acp', enable allowUnfree).";
       }) cfg.agents);
 
     services = {

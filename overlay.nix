@@ -19,6 +19,8 @@ in
   buzz-dev-mcp = pick "buzz-dev-mcp";
   pi-acp = pick "pi-acp";
   amp-acp = pick "amp-acp";
+  codex-acp = pick "codex-acp";
+  claude-agent-acp = pick "claude-agent-acp";
   berd = pick "berd";
   block-review = pick "block-review";
   ai-rules = pick "ai-rules";

@@ -20,6 +20,8 @@ let
     buzz-acp = final.writeShellScriptBin "buzz-acp" "exit 0";
     buzz-agent = final.writeShellScriptBin "buzz-agent" "exit 0";
     amp-acp = final.writeShellScriptBin "amp-acp" "exit 0";
+    codex-acp = final.writeShellScriptBin "codex-acp" "exit 0";
+    claude-agent-acp = final.writeShellScriptBin "claude-agent-acp" "exit 0";
     block-review = final.writeShellScriptBin "review" "exit 0";
     ai-rules = final.writeShellScriptBin "ai-rules" "exit 0";
     braindump = final.writeShellScriptBin "braindump" "exit 0";
@@ -95,6 +97,22 @@ let
           respondTo = "owner-only";
           owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
         };
+        codexBot = {
+          relayUrl = "wss://buzz.example.com";
+          privateKeyFile = "/run/secrets/buzz-codex-key";
+          harness = "codex-acp";
+          model = "Qwen3-Coder";
+          contextLimit = 65536;
+          owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
+        };
+        claudeBot = {
+          relayUrl = "wss://buzz.example.com";
+          privateKeyFile = "/run/secrets/buzz-claude-key";
+          environmentFile = "/run/secrets/buzz-claude.env";
+          harness = "claude-agent-acp";
+          model = "sonnet";
+          owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
+        };
       };
     };
     boot.loader.grub.enable = false;
@@ -110,6 +128,8 @@ let
   piUnit = nixos.config.systemd.units."cadre-buzz-piBot.service".unit;
   nativeUnit = nixos.config.systemd.units."cadre-buzz-nativeBot.service".unit;
   ampUnit = nixos.config.systemd.units."cadre-buzz-ampBot.service".unit;
+  codexUnit = nixos.config.systemd.units."cadre-buzz-codexBot.service".unit;
+  claudeUnit = nixos.config.systemd.units."cadre-buzz-claudeBot.service".unit;
   webUnit = nixos.config.systemd.units."cadre-web.service".unit;
   agentsEtc = nixos.config.environment.etc."cadre/agents.json".source;
 
@@ -122,6 +142,12 @@ let
         relayUrl = "wss://buzz.example.com";
         privateKeyFile = "/run/secrets/buzz-amp-key";
         harness = "amp-acp";
+        owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
+      };
+      buzz.agents.badClaude = {
+        relayUrl = "wss://buzz.example.com";
+        privateKeyFile = "/run/secrets/buzz-claude-key";
+        harness = "claude-agent-acp";
         owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
       };
     };
@@ -285,6 +311,8 @@ assert
   nixos.config.services.cadre.stateDirectories == [
     "/var/lib/private/mesh-llm"
     "/var/lib/private/cadre-buzz-ampBot"
+    "/var/lib/private/cadre-buzz-claudeBot"
+    "/var/lib/private/cadre-buzz-codexBot"
     "/var/lib/private/cadre-buzz-helper"
     "/var/lib/private/cadre-buzz-nativeBot"
     "/var/lib/private/cadre-buzz-piBot"
@@ -311,7 +339,7 @@ assert
   ];
 assert (stateDirs { services.cadre.enable = pkgs.lib.mkForce false; }) == [ ];
 assert noStartupModelSettings == { };
-pkgs.runCommand "cadre-module" { } ''
+pkgs.runCommand "cadre-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
   grep -q 'LoadCredential=join-token:/run/secrets/cadre-join' ${unit}/mesh-llm.service
   grep -q -- '--test-extra-arg' ${unit}/mesh-llm.service
@@ -350,6 +378,24 @@ pkgs.runCommand "cadre-module" { } ''
   grep -q 'Environment="BUZZ_ACP_AGENT_ARGS="' ${ampUnit}/cadre-buzz-ampBot.service
   grep -q 'EnvironmentFile=/run/secrets/buzz-amp.env' ${ampUnit}/cadre-buzz-ampBot.service
 
+  # codex-acp: model and local provider from config.toml, not BUZZ_ACP_MODEL
+  grep -q 'BUZZ_ACP_AGENT_COMMAND=codex-acp' ${codexUnit}/cadre-buzz-codexBot.service
+  if grep -q 'BUZZ_ACP_MODEL=' ${codexUnit}/cadre-buzz-codexBot.service; then echo "codex-acp got BUZZ_ACP_MODEL" >&2; exit 1; fi
+  codexStart=$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' ${codexUnit}/cadre-buzz-codexBot.service)
+  grep -q '\.codex/config\.toml' "$codexStart"
+  codexConfig=$(grep -o '/nix/store/[^ ]*codex-config.toml' "$codexStart")
+  grep -q '^model = "Qwen3-Coder"' "$codexConfig"
+  grep -q '^model_provider = "cadre"' "$codexConfig"
+  grep -q 'base_url = "http://127.0.0.1:9337/v1"' "$codexConfig"
+  grep -q 'wire_api = "responses"' "$codexConfig"
+  codexCatalog=$(sed -n 's/^model_catalog_json = "\(.*\)"/\1/p' "$codexConfig")
+  jq -e '.models[0] | .slug == "Qwen3-Coder" and .context_window == 65536 and (.base_instructions | length) > 1000' "$codexCatalog"
+
+  grep -q 'BUZZ_ACP_AGENT_COMMAND=claude-agent-acp' ${claudeUnit}/cadre-buzz-claudeBot.service
+  grep -q 'BUZZ_ACP_MODEL=sonnet' ${claudeUnit}/cadre-buzz-claudeBot.service
+  grep -q 'EnvironmentFile=/run/secrets/buzz-claude.env' ${claudeUnit}/cadre-buzz-claudeBot.service
+  grep -q 'DISABLE_AUTOUPDATER=1' ${claudeUnit}/cadre-buzz-claudeBot.service
+
   grep -q 'server.py' ${webUnit}/cadre-web.service
   grep -q '8384' ${webUnit}/cadre-web.service
   grep -q -- '--agents-file=' ${webUnit}/cadre-web.service
@@ -366,9 +412,18 @@ pkgs.runCommand "cadre-module" { } ''
 
   test "${
     if
-      builtins.any (
-        a: !a.assertion && pkgs.lib.hasInfix "environmentFile" a.message
-      ) nixosMissingAmpEnv.config.assertions
+      pkgs.lib.all
+        (
+          harness:
+          builtins.any (
+            a:
+            !a.assertion && pkgs.lib.hasInfix "environmentFile" a.message && pkgs.lib.hasInfix harness a.message
+          ) nixosMissingAmpEnv.config.assertions
+        )
+        [
+          "amp-acp"
+          "claude-agent-acp"
+        ]
     then
       "1"
     else

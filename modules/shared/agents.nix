@@ -7,6 +7,8 @@ let
     "buzz-agent"
     "pi-acp"
     "amp-acp"
+    "codex-acp"
+    "claude-agent-acp"
   ];
 
   agentSubmodule =

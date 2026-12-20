@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MAX_CHAT_BODY_BYTES = 262_144
 STATUS_CACHE_TTL_SEC = 2.0
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
-ACP_HARNESSES = ("goose", "buzz-agent", "pi-acp", "amp-acp")
+ACP_HARNESSES = ("goose", "buzz-agent", "pi-acp", "amp-acp", "codex-acp", "claude-agent-acp")
 
 CSP_POLICY = (
     "default-src 'self'; "

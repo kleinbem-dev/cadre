@@ -275,7 +275,7 @@ done
 # `cadre doctor` inspects inference, harnesses, toolkit, and MCP extensions without leaking secrets.
 doctor_out=$(PATH="$stubs:$PATH" "$CADRE_BIN" doctor --port "$mesh_port")
 grep -q "mesh-llm   \[ready\]" <<<"$doctor_out" || fail "doctor missed ready mesh-llm: $doctor_out"
-grep -q "goose      \[ready\]" <<<"$doctor_out" || fail "doctor missed goose harness: $doctor_out"
+grep -Eq "goose +\[ready\]" <<<"$doctor_out" || fail "doctor missed goose harness: $doctor_out"
 grep -q "review     \[ready\]" <<<"$doctor_out" || fail "doctor missed review tool: $doctor_out"
 grep -q "memory         \[ready\]" <<<"$doctor_out" || fail "doctor missed MCP memory extension: $doctor_out"
 grep -q "disabled_ext   \[disabled\]" <<<"$doctor_out" || fail "doctor missed disabled MCP extension: $doctor_out"

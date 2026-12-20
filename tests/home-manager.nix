@@ -9,7 +9,7 @@
 let
   inherit (pkgs) lib;
   # Stub external C++/Rust/Go binaries (evaluated in `packages.*`) so headless HM checks stay fast on CI runners;
-  # leave `pi-acp` and `amp-acp` unstubbed so `packages` and `legacyPackages` wiring is exercised end-to-end.
+  # leave `pi-acp`, `amp-acp` and `codex-acp` unstubbed so `packages` and `legacyPackages` wiring is exercised end-to-end.
   testPkgs = pkgs.extend (
     final: _prev: {
       mesh-llm = (final.writeShellScriptBin "mesh-llm" "exit 0").overrideAttrs {
@@ -70,6 +70,10 @@ let
             amp = {
               name = "Amp Helper";
               harness = "amp-acp";
+            };
+            coder = {
+              name = "Codex Coder";
+              harness = "codex-acp";
             };
           };
         };
@@ -270,6 +274,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/goose
   test -x ${files}/home-path/bin/pi-acp
   test -x ${files}/home-path/bin/amp-acp
+  test -x ${files}/home-path/bin/codex-acp
   test -x ${files}/home-path/bin/review
   test -x ${files}/home-path/bin/braindump
   test -x ${files}/home-path/bin/buzz-dev-mcp

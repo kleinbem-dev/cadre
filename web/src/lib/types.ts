@@ -6,7 +6,7 @@ export type ConnectionMode = 'checking' | 'live' | 'standby' | 'preview';
 
 export type AgentStatus = 'idle' | 'busy' | 'offline';
 
-export type AcpHarness = 'goose' | 'buzz-agent' | 'pi-acp' | 'amp-acp';
+export type AcpHarness = 'goose' | 'buzz-agent' | 'pi-acp' | 'amp-acp' | 'codex-acp' | 'claude-agent-acp';
 
 export interface AgentTeammate {
 	id: string;

@@ -328,11 +328,11 @@ if [ "$subcommand" = "doctor" ]; then
 
   echo ""
   echo "ACP Harnesses:"
-  for h in goose buzz-agent pi-acp amp-acp; do
+  for h in goose buzz-agent pi-acp amp-acp codex-acp claude-agent-acp; do
     if command -v "$h" >/dev/null 2>&1; then
-      printf '  %-10s [ready]   %s\n' "$h" "$(command -v "$h")"
+      printf '  %-16s [ready]   %s\n' "$h" "$(command -v "$h")"
     else
-      printf '  %-10s [missing]\n' "$h"
+      printf '  %-16s [missing]\n' "$h"
     fi
   done
 

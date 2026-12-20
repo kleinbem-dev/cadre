@@ -81,6 +81,7 @@
             buzz-agent = null;
             buzz-dev-mcp = null;
             pi-acp = null;
+            codex-acp = null;
             berd = null;
             block-review = null;
             ai-rules = null;
@@ -112,9 +113,13 @@
           };
 
           # Unfree optional harnesses stay out of `packages` so CI never uploads them to the public cache.
-          legacyPackages = lib.optionalAttrs (upstream ? amp-acp) {
-            inherit (upstream) amp-acp;
-          };
+          legacyPackages =
+            lib.optionalAttrs (upstream ? amp-acp) {
+              inherit (upstream) amp-acp;
+            }
+            // lib.optionalAttrs (isAvailable "claude-agent-acp") {
+              claude-agent-acp = pick "claude-agent-acp";
+            };
 
           checks = {
             inherit ((cadre.override { mesh-llm = meshStub; }).tests) cli;
