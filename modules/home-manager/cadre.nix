@@ -133,6 +133,7 @@ let
     name = "cadre-goose-merge";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.jq
       pkgs.yq-go
     ];
     text = builtins.readFile ./goose-merge.sh;
@@ -277,8 +278,10 @@ in
           Keys to enforce in `~/.config/goose/config.yaml`. Goose writes that file
           itself (`goose configure`, toggles in Berd), so it stays a real file: on
           every activation these keys are deep-merged over it (lists are replaced,
-          not appended) and every key not declared here is left alone. No secrets:
-          the values end up in the world-readable Nix store.
+          not appended) and every key not declared here is left alone. A key dropped
+          from here is removed again, unless it was changed in Goose since; a dropped
+          extension is removed whole. No secrets: the values end up in the
+          world-readable Nix store.
         '';
       };
 
@@ -403,11 +406,12 @@ in
         };
       })
 
-      (lib.mkIf (cfg.goose.enable && gooseSettings != { }) {
+      # Also with nothing declared: keys declared before are removed from config.yaml.
+      (lib.mkIf cfg.goose.enable {
         home.activation.cadreGooseSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           run ${lib.getExe gooseMerge} ${lib.escapeShellArg "${config.xdg.configHome}/goose/config.yaml"} ${
             (pkgs.formats.json { }).generate "cadre-goose-settings.json" gooseSettings
-          }
+          } ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-declared.json"}
         '';
       })
 

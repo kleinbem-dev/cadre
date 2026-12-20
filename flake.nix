@@ -129,6 +129,12 @@
               inherit (inputs) home-manager;
               module = inputs.self.homeManagerModules.default;
             };
+            vm = import ./tests/vm.nix {
+              inherit pkgs;
+              inherit (inputs) home-manager;
+              module = inputs.self.nixosModules.default;
+              homeModule = inputs.self.homeManagerModules.default;
+            };
           };
 
           treefmt.programs = {

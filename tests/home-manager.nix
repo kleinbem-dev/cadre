@@ -197,8 +197,12 @@ let
       }
     ];
   };
+  checkTools = [
+    pkgs.yq-go
+    pkgs.jq
+  ];
 in
-pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
+pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   unit=${files}/home-files/.config/systemd/user/mesh-llm.service
   grep -q 'WantedBy=default.target' $unit
   node=$(sed -n 's/^ExecStart=//p' $unit)
@@ -246,11 +250,12 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   merge=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-merge' ${files}/activate | head -n1)
   declared=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${files}/activate | head -n1)
   test -x "$merge"
-  if grep -q 'cadre-goose-merge' ${filesOllama}/activate; then
-    echo "Expected no Goose merge without declared settings" >&2
-    exit 1
-  fi
   goose=$TMPDIR/goose
+
+  # Nothing declared now or before: no config.yaml is created.
+  emptyDeclared=$(grep -o '/nix/store/[^ ]*cadre-goose-settings.json' ${filesOllama}/activate | head -n1)
+  "$merge" $goose/empty/config.yaml "$emptyDeclared" $goose/empty/state.json
+  test ! -e $goose/empty/config.yaml
 
   # No config yet: the declared keys become the file.
   "$merge" $goose/new/config.yaml "$declared"
@@ -259,6 +264,8 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test "$(yq '.extensions.buzz.cmd' $goose/new/config.yaml)" = buzz-dev-mcp
   test "$(yq '.extensions.buzz.enabled' $goose/new/config.yaml)" = true
   test "$(yq '.extensions.buzz.envs.BUZZ_RELAY_URL' $goose/new/config.yaml)" = wss://buzz.example.com
+  # Block-style YAML: cadre doctor and the dashboard read it line by line.
+  grep -q '^extensions:$' $goose/new/config.yaml
 
   # Goose's own keys and its extension toggle survive; declared keys win.
   mkdir -p $goose/old
@@ -305,6 +312,47 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test "$(yq '.GOOSE_MODE' $goose/link/config.yaml)" = smart
   test "$(yq '.active_provider' $goose/link/config.yaml)" = cadre
   test "$(cat $goose/link/target.yaml)" = 'GOOSE_MODE: smart'
+
+  # Keys no longer declared are removed: a dropped extension whole, other keys
+  # only while they still hold the declared value.
+  mkdir -p $goose/retire
+  cat >$goose/retire/before.json <<'EOF'
+  {"GOOSE_MODE":"smart","list":["a"],"providers":{"cadre":{"model":"A"}},"extensions":{"keep":{"cmd":"k","enabled":true,"envs":{"X":"1","Y":"2"}},"drop":{"cmd":"d","enabled":true}}}
+  EOF
+  cat >$goose/retire/after.json <<'EOF'
+  {"extensions":{"keep":{"cmd":"k","enabled":true,"envs":{"X":"1"}}}}
+  EOF
+  printf 'mine: 1\n' >$goose/retire/config.yaml
+  "$merge" $goose/retire/config.yaml $goose/retire/before.json $goose/retire/state.json
+  yq -i '.GOOSE_MODE = "auto" | .extensions.drop.enabled = false' $goose/retire/config.yaml
+  "$merge" $goose/retire/config.yaml $goose/retire/after.json $goose/retire/state.json
+  test "$(yq '.mine' $goose/retire/config.yaml)" = 1
+  test "$(yq '.GOOSE_MODE' $goose/retire/config.yaml)" = auto
+  test "$(yq '.list' $goose/retire/config.yaml)" = null
+  test "$(yq '.providers' $goose/retire/config.yaml)" = null
+  test "$(yq '.extensions.drop' $goose/retire/config.yaml)" = null
+  test "$(yq '.extensions.keep.envs.Y' $goose/retire/config.yaml)" = null
+  test "$(yq '.extensions.keep.envs.X' $goose/retire/config.yaml)" = 1
+
+  # Declared nulls stay, empty maps go, a map that became a list doesn't break the
+  # activation, and with nothing declared any more the state goes too.
+  mkdir -p $goose/edge
+  echo '{"nul":null,"providers":{"empty":{}},"shape":{"a":1,"n":null}}' >$goose/edge/before.json
+  echo '{"nul":null,"shape":[1]}' >$goose/edge/after.json
+  "$merge" $goose/edge/config.yaml $goose/edge/before.json $goose/edge/state.json
+  "$merge" $goose/edge/config.yaml $goose/edge/after.json $goose/edge/state.json
+  "$merge" $goose/edge/config.yaml $goose/edge/after.json $goose/edge/state.json
+  test "$(yq 'has("nul")' $goose/edge/config.yaml)" = true
+  test "$(yq '.providers' $goose/edge/config.yaml)" = null
+  test "$(yq -o json -I0 '.shape' $goose/edge/config.yaml)" = '[1]'
+  test "$(jq -c . $goose/edge/state.json)" = '{"nul":null,"shape":[1]}'
+  echo '{}' >$goose/edge/none.json
+  "$merge" $goose/edge/config.yaml $goose/edge/none.json $goose/edge/state.json
+  test ! -e $goose/edge/state.json
+  test "$(yq 'has("shape")' $goose/edge/config.yaml)" = false
+  ln -sf config.yaml $goose/edge/link.yaml
+  "$merge" $goose/edge/link.yaml $goose/edge/none.json $goose/edge/state.json
+  test -L $goose/edge/link.yaml
 
   # node.enable = false: no backend service, the CLI and the Goose provider stay
   test ! -e ${filesClient}/home-files/.config/systemd/user/mesh-llm.service
