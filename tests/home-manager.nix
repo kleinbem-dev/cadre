@@ -197,8 +197,12 @@ let
       }
     ];
   };
+  checkTools = [
+    pkgs.yq-go
+    pkgs.jq
+  ];
 in
-pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
+pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   unit=${files}/home-files/.config/systemd/user/mesh-llm.service
   grep -q 'WantedBy=default.target' $unit
   node=$(sed -n 's/^ExecStart=//p' $unit)
@@ -329,6 +333,26 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
   test "$(yq '.extensions.drop' $goose/retire/config.yaml)" = null
   test "$(yq '.extensions.keep.envs.Y' $goose/retire/config.yaml)" = null
   test "$(yq '.extensions.keep.envs.X' $goose/retire/config.yaml)" = 1
+
+  # Declared nulls stay, empty maps go, a map that became a list doesn't break the
+  # activation, and with nothing declared any more the state goes too.
+  mkdir -p $goose/edge
+  echo '{"nul":null,"providers":{"empty":{}},"shape":{"a":1}}' >$goose/edge/before.json
+  echo '{"nul":null,"shape":[1]}' >$goose/edge/after.json
+  "$merge" $goose/edge/config.yaml $goose/edge/before.json $goose/edge/state.json
+  "$merge" $goose/edge/config.yaml $goose/edge/after.json $goose/edge/state.json
+  "$merge" $goose/edge/config.yaml $goose/edge/after.json $goose/edge/state.json
+  test "$(yq 'has("nul")' $goose/edge/config.yaml)" = true
+  test "$(yq '.providers' $goose/edge/config.yaml)" = null
+  test "$(yq -o json -I0 '.shape' $goose/edge/config.yaml)" = '[1]'
+  test "$(jq -c . $goose/edge/state.json)" = '{"nul":null,"shape":[1]}'
+  echo '{}' >$goose/edge/none.json
+  "$merge" $goose/edge/config.yaml $goose/edge/none.json $goose/edge/state.json
+  test ! -e $goose/edge/state.json
+  test "$(yq 'has("shape")' $goose/edge/config.yaml)" = false
+  ln -sf config.yaml $goose/edge/link.yaml
+  "$merge" $goose/edge/link.yaml $goose/edge/none.json $goose/edge/state.json
+  test -L $goose/edge/link.yaml
 
   # node.enable = false: no backend service, the CLI and the Goose provider stay
   test ! -e ${filesClient}/home-files/.config/systemd/user/mesh-llm.service

@@ -16,7 +16,7 @@ fi
 
 mkdir -p "$(dirname "$config")"
 tmp=$(mktemp "$(dirname "$config")/.cadre-goose.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+trap 'rm -f "$tmp" "$tmp.retire"' EXIT
 
 if [ -s "$config" ] && yq -e 'type == "!!map"' "$config" >/dev/null 2>&1; then
   # Declared keys win, except an extension's `enabled`: Goose's own toggle is kept,
@@ -39,34 +39,53 @@ else
   yq -P -o yaml '.' "$declared" >"$tmp"
 fi
 
+# Write STATE (JSON) via a temp file and a rename, so it is never half-written.
+write_state() {
+  local new
+  new=$(mktemp "$(dirname "$state")/.goose-declared.XXXXXX")
+  cat >"$new"
+  chmod 0644 "$new"
+  mv -f "$new" "$state"
+}
+
+if [ -n "$state" ]; then
+  mkdir -p "$(dirname "$state")"
+fi
+
 if has_state; then
   # Previously declared, now not: an extension goes whole (cadre added it); any
-  # other key only while it still holds the old value, so the user's own edits stay.
+  # other key (empty maps too) only while it still holds the old value, so the
+  # user's own edits stay. A key declared as null is still declared.
   # shellcheck disable=SC2016 # jq variables, not shell ones
   jq -r --slurpfile new "$declared" '
-    def gone($p): ($new[0] | try getpath($p) catch null) == null;
-    ((.extensions // {}) | keys[] | ["extensions", .] | select(gone(.)) | "whole\t\(tojson)"),
-    (paths(type != "object") as $p
-      | select(($p | all(type == "string")) and gone($p))
-      | select(($p[0] == "extensions" and ($p | length) > 1 and gone($p[0:2])) | not)
+    def declared($p): try ($new[0] | getpath($p[:-1]) | type == "object" and has($p[-1])) catch false;
+    ((.extensions // {}) | keys[] | ["extensions", .] | select(declared(.) | not) | "whole\t\(tojson)"),
+    (paths(type != "object" or . == {}) as $p
+      | select(($p | all(type == "string")) and (declared($p) | not))
+      | select(($p[0] == "extensions" and ($p | length) > 1 and (declared($p[0:2]) | not)) | not)
       | "leaf\t\($p | tojson)\t\(getpath($p) | tojson)")
-  ' "$state" | while IFS=$'\t' read -r kind path old; do
-    # yq has no getpath: `["a","b"]` becomes `.["a"]["b"]`.
-    expr=$(jq -r 'map("[\(tojson)]") | "." + join("")' <<<"$path")
+  ' "$state" >"$tmp.retire"
+  # Until config.yaml is replaced, the state owns both the old and the new keys,
+  # so an interrupted activation still knows what to remove next time.
+  jq -s '.[0] * .[1]' "$state" "$declared" | write_state
+  # Read values with jq: yq fails on a path through a map that became a list.
+  value_at() { yq -o json -I0 . "$tmp" | jq -cS --argjson p "$1" 'try getpath($p) catch null'; }
+  while IFS=$'\t' read -r kind path old; do
     if [ "$kind" = leaf ]; then
-      current=$(yq -o json -I0 "$expr" "$tmp" | jq -cS .)
-      [ "$current" = "$(jq -cS . <<<"$old")" ] || continue
+      [ "$(value_at "$path")" = "$(jq -cS . <<<"$old")" ] || continue
     fi
+    # yq has no delpaths for a JSON path: `["a","b"]` becomes `.["a"]["b"]`.
+    expr=$(jq -r 'map("[\(tojson)]") | "." + join("")' <<<"$path")
     yq -i -P "del($expr)" "$tmp"
     # Drop maps the removal left empty, up to the top level.
     parent=$(jq -c '.[:-1]' <<<"$path")
-    while [ "$parent" != "[]" ]; do
+    while [ "$parent" != "[]" ] && [ "$(value_at "$parent")" = "{}" ]; do
       expr=$(jq -r 'map("[\(tojson)]") | "." + join("")' <<<"$parent")
-      [ "$(yq -o json -I0 "$expr" "$tmp")" = "{}" ] || break
       yq -i -P "del($expr)" "$tmp"
       parent=$(jq -c '.[:-1]' <<<"$parent")
     done
-  done
+  done <"$tmp.retire"
+  rm -f "$tmp.retire"
 fi
 
 # The rename replaces a symlinked config itself, not the file it points to. The
@@ -75,7 +94,10 @@ mv -f "$tmp" "$config"
 trap - EXIT
 
 if [ -n "$state" ]; then
-  mkdir -p "$(dirname "$state")"
-  cp -f "$declared" "$state"
-  chmod 0644 "$state"
+  if [ "$(jq -c . "$declared")" = "{}" ]; then
+    # Nothing owned any more: later activations leave config.yaml alone.
+    rm -f "$state"
+  else
+    write_state <"$declared"
+  fi
 fi
