@@ -19,6 +19,9 @@ let
         };
       };
       berd = final.writeShellScriptBin "berd" "exit 0";
+      goose-desktop = (final.writeShellScriptBin "goose-desktop" "exit 0").overrideAttrs {
+        meta.platforms = [ "x86_64-linux" ];
+      };
       buzz-app = final.writeShellScriptBin "buzz-app" "exit 0";
       buzz-cli = final.writeShellScriptBin "buzz" "exit 0";
       block-review = final.writeShellScriptBin "review" "exit 0";
@@ -276,6 +279,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/agent-task-queue
   test -x ${files}/home-path/bin/aittributor
   test -x ${files}/home-path/bin/berd
+  # Only where nixpkgs builds it (x86_64-linux).
+  ${
+    if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then "test -x" else "test ! -e"
+  } ${files}/home-path/bin/goose-desktop
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
   grep -q "GOOSE_TELEMETRY_OFF=\"1\"" ${files}/home-path/etc/profile.d/hm-session-vars.sh

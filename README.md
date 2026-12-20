@@ -215,6 +215,7 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
 | **`mesh-llm`** (`mesh-llm-cuda`, `mesh-llm-rocm`, `mesh-llm-vulkan` for GPUs) | Distributed LLM inference over peer-to-peer mesh |
 | **`buzz-app`**, **`buzz-cli`**, **`buzz-relay`**, **`buzz-acp`**, **`buzz-dev-mcp`** | Self-hosted Nostr team chat, relay (`nixosModules.buzz-relay`), ACP bridge, and MCP server |
 | **`berd`** | Native desktop workspace for local Goose agents |
+| **`goose-desktop`** (nixpkgs, x86_64-linux) | Goose's own desktop app, installed with `desktop.enable`; reads the same `config.yaml` |
 | **`block-review`**, **`ai-rules`**, **`braindump`** | Local git diff reviewer (`review`), cross-agent rule manager, and session exporter |
 | **`codecrucible`**, **`agent-task-queue`**, **`aittributor`** | LLM security audit with SARIF output, MCP queue for agents' expensive commands, and AI-attribution commit hook |
 | **`git-credential-nostr`**, **`git-sign-nostr`** | Git login and commit signing for Buzz's Nostr-hosted repositories |

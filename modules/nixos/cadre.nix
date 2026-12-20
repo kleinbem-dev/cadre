@@ -385,6 +385,10 @@ in
         systemPackages = lib.concatLists [
           (lib.optional (pkgs ? berd) pkgs.berd)
           (lib.optional (pkgs ? buzz-app) pkgs.buzz-app)
+          # Goose's own desktop app; it reads the same config.yaml as the CLI.
+          (lib.optional (
+            pkgs ? goose-desktop && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.goose-desktop
+          ) pkgs.goose-desktop)
         ];
       })
     ];

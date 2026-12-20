@@ -12,6 +12,9 @@ let
       };
     };
     berd = final.writeShellScriptBin "berd" "exit 0";
+    goose-desktop = (final.writeShellScriptBin "goose-desktop" "exit 0").overrideAttrs {
+      meta.platforms = [ "x86_64-linux" ];
+    };
     buzz-app = final.writeShellScriptBin "buzz-app" "exit 0";
     buzz-cli = final.writeShellScriptBin "buzz" "exit 0";
     buzz-acp = final.writeShellScriptBin "buzz-acp" "exit 0";
@@ -390,6 +393,10 @@ pkgs.runCommand "cadre-module" { } ''
   test -x ${nixos.config.system.path}/bin/agent-task-queue
   test -x ${nixos.config.system.path}/bin/aittributor
   test -x ${nixos.config.system.path}/bin/berd
+  # Only where nixpkgs builds it (x86_64-linux).
+  ${
+    if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then "test -x" else "test ! -e"
+  } ${nixos.config.system.path}/bin/goose-desktop
   grep -q GOOSE_TELEMETRY_OFF ${nixos.config.system.build.setEnvironment}
   grep -q 'TASK_QUEUE_DATA_DIR="$HOME/.local/state/agent-task-queue"' ${nixos.config.system.build.setEnvironment}
 
