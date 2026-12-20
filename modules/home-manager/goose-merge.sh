@@ -68,18 +68,19 @@ if has_state; then
   # Until config.yaml is replaced, the state owns both the old and the new keys,
   # so an interrupted activation still knows what to remove next time.
   jq -s '.[0] * .[1]' "$state" "$declared" | write_state
-  # Read values with jq: yq fails on a path through a map that became a list.
-  value_at() { yq -o json -I0 . "$tmp" | jq -cS --argjson p "$1" 'try getpath($p) catch null'; }
+  # Read values with jq: yq fails on a path through a map that became a list. The
+  # wrapper keeps that apart from a null value: {"v": value}, or {} for no path.
+  value_at() { yq -o json -I0 . "$tmp" | jq -cS --argjson p "$1" 'try {v: getpath($p)} catch {}'; }
   while IFS=$'\t' read -r kind path old; do
     if [ "$kind" = leaf ]; then
-      [ "$(value_at "$path")" = "$(jq -cS . <<<"$old")" ] || continue
+      [ "$(value_at "$path")" = "$(jq -cS '{v: .}' <<<"$old")" ] || continue
     fi
     # yq has no delpaths for a JSON path: `["a","b"]` becomes `.["a"]["b"]`.
     expr=$(jq -r 'map("[\(tojson)]") | "." + join("")' <<<"$path")
     yq -i -P "del($expr)" "$tmp"
     # Drop maps the removal left empty, up to the top level.
     parent=$(jq -c '.[:-1]' <<<"$path")
-    while [ "$parent" != "[]" ] && [ "$(value_at "$parent")" = "{}" ]; do
+    while [ "$parent" != "[]" ] && [ "$(value_at "$parent")" = '{"v":{}}' ]; do
       expr=$(jq -r 'map("[\(tojson)]") | "." + join("")' <<<"$parent")
       yq -i -P "del($expr)" "$tmp"
       parent=$(jq -c '.[:-1]' <<<"$parent")

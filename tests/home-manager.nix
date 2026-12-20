@@ -337,7 +337,7 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   # Declared nulls stay, empty maps go, a map that became a list doesn't break the
   # activation, and with nothing declared any more the state goes too.
   mkdir -p $goose/edge
-  echo '{"nul":null,"providers":{"empty":{}},"shape":{"a":1}}' >$goose/edge/before.json
+  echo '{"nul":null,"providers":{"empty":{}},"shape":{"a":1,"n":null}}' >$goose/edge/before.json
   echo '{"nul":null,"shape":[1]}' >$goose/edge/after.json
   "$merge" $goose/edge/config.yaml $goose/edge/before.json $goose/edge/state.json
   "$merge" $goose/edge/config.yaml $goose/edge/after.json $goose/edge/state.json
