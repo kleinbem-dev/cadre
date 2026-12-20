@@ -1,8 +1,9 @@
 # services.cadre.buzz: ACP agents as members of a Buzz team chat.
 #
 # Each agent is a buzz-acp bridge on the relay: it listens for @mentions,
-# prompts the configured ACP harness (goose, buzz-agent, pi-acp, or amp-acp),
-# and posts replies in the channel while inference stays on local compute.
+# prompts the configured ACP harness, and posts replies in the channel. goose,
+# buzz-agent, pi-acp and codex-acp use local inference; amp-acp and
+# claude-agent-acp use their vendor's cloud models with an API key.
 #
 # An agent needs its own Nostr key, registered as a member of the relay:
 #   buzz-admin generate-key   → the secret key into `privateKeyFile`
@@ -28,6 +29,8 @@ let
       buzz-agent = pkgs.buzz-agent or null;
       pi-acp = pkgs.pi-acp or null;
       amp-acp = pkgs.amp-acp or null;
+      codex-acp = pkgs.codex-acp or null;
+      claude-agent-acp = pkgs.claude-agent-acp or null;
     }
     .${h};
 
@@ -79,6 +82,42 @@ let
       quietStartup = true;
     };
 
+  # Codex warns in every reply about a model missing from its catalogue, so the
+  # agent's model gets an entry with Codex's own instructions for unknown models
+  # (no-link: by design, the catalogue lists only OpenAI's models).
+  codexCatalog =
+    agent:
+    pkgs.runCommand "codex-models.json" { nativeBuildInputs = [ pkgs.jq ]; } ''
+      jq -n --rawfile base ${pkgs.codex.src}/codex-rs/models-manager/prompt.md \
+        --arg model ${lib.escapeShellArg agent.model} --argjson ctx ${toString agent.contextLimit} '
+        {models: [{
+          slug: $model, display_name: $model, description: null, base_instructions: $base,
+          supported_reasoning_levels: [], shell_type: "unified_exec", visibility: "list",
+          supported_in_api: true, priority: 1, availability_nux: null, upgrade: null,
+          support_verbosity: false, default_verbosity: null, apply_patch_tool_type: null,
+          truncation_policy: {mode: "bytes", limit: 10000}, experimental_supported_tools: [],
+          context_window: $ctx, max_context_window: $ctx
+        }]}' >"$out"
+    '';
+
+  codexConfig =
+    agent:
+    (pkgs.formats.toml { }).generate "codex-config.toml" {
+      inherit (agent) model;
+      model_provider = "cadre";
+      model_catalog_json = "${codexCatalog agent}";
+      # No human approves tool calls in a chat; the unit is the sandbox.
+      approval_policy = "never";
+      sandbox_mode = "danger-full-access";
+      check_for_update_on_startup = false;
+      analytics.enabled = false;
+      model_providers.cadre = {
+        name = "cadre local inference";
+        base_url = baseUrl;
+        wire_api = "responses";
+      };
+    };
+
   agentModule = {
     options = {
       relayUrl = lib.mkOption {
@@ -104,7 +143,8 @@ let
         example = "/run/secrets/buzz-amp.env";
         description = ''
           Optional systemd `EnvironmentFile` supplying harness credentials
-          (required with `AMP_API_KEY` when `harness = "amp-acp"`).
+          (required with `AMP_API_KEY` when `harness = "amp-acp"`, and with
+          `ANTHROPIC_API_KEY` when `harness = "claude-agent-acp"`).
         '';
       };
 
@@ -113,7 +153,9 @@ let
         default = "goose";
         description = ''
           ACP agent binary spawned by `buzz-acp`: `goose` (`goose acp`),
-          `buzz-agent`, `pi-acp`, or `amp-acp`.
+          `buzz-agent`, `pi-acp`, `codex-acp` (all on local inference), or
+          `amp-acp` and `claude-agent-acp` (cloud models, with an API key in
+          `environmentFile`).
         '';
       };
 
@@ -124,13 +166,15 @@ let
         description = ''
           Model requested for ACP turns: with MeshLLM, "cadre" lets the backend pick;
           with Ollama, must match a model served by Ollama (defaults to "qwen2.5-coder").
+          With `claude-agent-acp`, a Claude model the adapter offers (such as "sonnet");
+          `buzz-acp` keeps the adapter's default for a model it doesn't offer.
         '';
       };
 
       contextLimit = lib.mkOption {
         type = lib.types.ints.positive;
         default = 32768;
-        description = "Context limit in tokens exposed to Goose for compaction planning.";
+        description = "Context limit in tokens exposed to Goose and Codex for compaction planning.";
       };
 
       systemPrompt = lib.mkOption {
@@ -211,10 +255,17 @@ let
         BUZZ_ACP_AGENT_COMMAND = agent.harness;
         # Non-goose ACP adapters read NDJSON directly on stdio without an `acp` subcommand.
         BUZZ_ACP_AGENT_ARGS = if agent.harness == "goose" then "acp" else "";
-        BUZZ_ACP_MODEL = if agent.harness == "pi-acp" then "cadre/${agent.model}" else agent.model;
         BUZZ_ACP_SESSION_POLICY = agent.sessionPolicy;
         BUZZ_ACP_RESPOND_TO = agent.respondTo;
         GOOSE_TELEMETRY_OFF = "1";
+      }
+      # codex-acp lists only OpenAI's models, so its model comes from config.toml.
+      // lib.optionalAttrs (agent.harness != "codex-acp") {
+        BUZZ_ACP_MODEL = if agent.harness == "pi-acp" then "cadre/${agent.model}" else agent.model;
+      }
+      // lib.optionalAttrs (agent.harness == "claude-agent-acp") {
+        DISABLE_AUTOUPDATER = "1";
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
       }
       // lib.optionalAttrs (agent.harness == "goose") {
         GOOSE_PROVIDER = "cadre";
@@ -241,6 +292,9 @@ let
       script = ''
         ${lib.optionalString (agent.harness == "goose") ''
           install -D -m 0644 ${agentProvider agent} "$HOME/.config/goose/custom_providers/cadre.json"
+        ''}
+        ${lib.optionalString (agent.harness == "codex-acp") ''
+          install -D -m 0644 ${codexConfig agent} "$HOME/.codex/config.toml"
         ''}
         ${lib.optionalString (agent.harness == "pi-acp") ''
           install -D -m 0644 ${piModelsConfig agent} "$HOME/.pi/agent/models.json"
@@ -320,11 +374,15 @@ in
       }) cfg.buzz.agents)
       ++ (lib.mapAttrsToList (name: agent: {
         assertion = harnessPkgFor agent.harness != null;
-        message = "services.cadre.buzz.agents.${name}: harness package '${agent.harness}' is unavailable (for unfree harnesses such as 'amp-acp', enable allowUnfree).";
+        message = "services.cadre.buzz.agents.${name}: harness package '${agent.harness}' is unavailable (for unfree harnesses such as 'amp-acp' and 'claude-agent-acp', enable allowUnfree).";
       }) cfg.buzz.agents)
       ++ (lib.mapAttrsToList (name: agent: {
         assertion = agent.harness != "amp-acp" || agent.environmentFile != null;
         message = "services.cadre.buzz.agents.${name}: harness = \"amp-acp\" requires environmentFile (with AMP_API_KEY) because amp-acp authenticates against Amp rather than the local inference endpoint.";
+      }) cfg.buzz.agents)
+      ++ (lib.mapAttrsToList (name: agent: {
+        assertion = agent.harness != "claude-agent-acp" || agent.environmentFile != null;
+        message = "services.cadre.buzz.agents.${name}: harness = \"claude-agent-acp\" requires environmentFile (with ANTHROPIC_API_KEY) because Claude models run on Anthropic's API, not the local inference endpoint.";
       }) cfg.buzz.agents);
 
     warnings = lib.concatLists (

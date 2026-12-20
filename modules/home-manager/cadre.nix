@@ -74,6 +74,8 @@ let
       buzz-agent = stack.buzz-agent or null;
       pi-acp = stack.pi-acp or null;
       amp-acp = stack.amp-acp or null;
+      codex-acp = stack.codex-acp or null;
+      claude-agent-acp = stack.claude-agent-acp or null;
     }
     .${h};
 

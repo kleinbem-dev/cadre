@@ -275,7 +275,7 @@ done
 # `cadre doctor` inspects inference, harnesses, toolkit, and MCP extensions without leaking secrets.
 doctor_out=$(PATH="$stubs:$PATH" "$CADRE_BIN" doctor --port "$mesh_port")
 grep -q "mesh-llm   \[ready\]" <<<"$doctor_out" || fail "doctor missed ready mesh-llm: $doctor_out"
-grep -q "goose      \[ready\]" <<<"$doctor_out" || fail "doctor missed goose harness: $doctor_out"
+grep -Eq "goose +\[ready\]" <<<"$doctor_out" || fail "doctor missed goose harness: $doctor_out"
 grep -q "review     \[ready\]" <<<"$doctor_out" || fail "doctor missed review tool: $doctor_out"
 grep -q "memory         \[ready\]" <<<"$doctor_out" || fail "doctor missed MCP memory extension: $doctor_out"
 grep -q "disabled_ext   \[disabled\]" <<<"$doctor_out" || fail "doctor missed disabled MCP extension: $doctor_out"
@@ -339,7 +339,9 @@ if [ -n "$CADRE_SCRIPT" ]; then
 
   # `--agent @reviewer` selects ollama backend, model, and `--system` prompt from agents.json
   : >"$STUB_OUT"
-  PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --agent @reviewer --port "$ollama_port" >/dev/null
+  agent_err=$({ PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --agent @reviewer --port "$ollama_port" >/dev/null; } 2>&1)
+  grep -q "declared with harness pi-acp; this session runs goose" <<<"$agent_err" ||
+    fail "--agent @reviewer did not note its pi-acp harness: $agent_err"
   grep -q "PROVIDER=ollama MODEL=qwen2.5-coder:7b" "$STUB_OUT" ||
     fail "--agent @reviewer did not select ollama/model: $(cat "$STUB_OUT")"
   grep -q -- "--system Focus on security invariants." "$STUB_OUT" ||

@@ -11,9 +11,9 @@
 ---
 
 **`cadre`** brings private, autonomous AI teammates directly onto your machines and into your team channels.
-Powered by [Goose](https://github.com/aaif-goose/goose) and Agent Client Protocol (ACP) adapters (`goose`, `buzz-agent`, `pi-acp`, `amp-acp`), and backed by your choice of local compute—whether a single [Ollama](https://ollama.ai) instance on your laptop or a distributed [MeshLLM](https://github.com/Mesh-LLM/mesh-llm) cluster split across your GPU boxes.
+Powered by [Goose](https://github.com/aaif-goose/goose) and Agent Client Protocol (ACP) adapters (`goose`, `buzz-agent`, `pi-acp`, `codex-acp`, plus the cloud-backed `amp-acp` and `claude-agent-acp`), and backed by your choice of local compute—whether a single [Ollama](https://ollama.ai) instance on your laptop or a distributed [MeshLLM](https://github.com/Mesh-LLM/mesh-llm) cluster split across your GPU boxes.
 
-No cloud API keys required. No telemetry. Inference runs entirely on your hardware (Buzz agents talk only to your configured relays and whatever network resources their tools access).
+No cloud API keys required (only `amp-acp` and `claude-agent-acp` use one, for their vendor's models). No telemetry. With the local harnesses, inference runs entirely on your hardware (Buzz agents talk only to your configured relays and whatever network resources their tools access).
 
 ```bash
 nix run github:kleinbem-dev/cadre
@@ -36,7 +36,7 @@ nix run github:kleinbem-dev/cadre
                │                                        SURFACES                                        │
                │  Terminal (cadre)  │  Web Dashboard (cadre web)  │  Desktop (cadre gui)  │  Chat (buzz) │
                └───────────────────────────────────────────┬────────────────────────────────────────────┘
-                                   │  ACP (goose · buzz-agent · pi-acp · amp-acp)
+                                   │  ACP (goose · buzz-agent · pi-acp · codex-acp · amp-acp · claude-agent-acp)
                                    ▼
                ┌────────────────────────────────────────────────────────┐
                │                        CADRE                           │
@@ -134,7 +134,7 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
             agents.reviewer = {
               name = "Cadre Reviewer";
               role = "Code Reviewer & Security Auditor";
-              harness = "pi-acp"; # goose | buzz-agent | pi-acp | amp-acp
+              harness = "pi-acp"; # goose | buzz-agent | pi-acp | codex-acp | amp-acp | claude-agent-acp
               systemPrompt = "Audit diffs for correctness, security invariants, and simplicity.";
               tools = [ "git" "review" ];
             };
@@ -150,8 +150,8 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
             buzz.agents.dev = {
               relayUrl = "wss://buzz.example.com";
               privateKeyFile = "/run/secrets/buzz-cadre-key";
-              harness = "goose"; # goose | buzz-agent | pi-acp | amp-acp
-              # environmentFile = "/run/secrets/buzz-amp.env"; # required (AMP_API_KEY) when harness = "amp-acp"
+              harness = "goose"; # goose | buzz-agent | pi-acp | codex-acp | amp-acp | claude-agent-acp
+              # environmentFile = "/run/secrets/buzz-amp.env"; # AMP_API_KEY for amp-acp, ANTHROPIC_API_KEY for claude-agent-acp
               sessionPolicy = "thread"; # channel | thread
               respondTo = "owner-only"; # or "allowlist", "anyone"
               owner = "hex-pubkey-here";
@@ -211,7 +211,7 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
 | :--- | :--- |
 | **`cadre`** / **`cadre-ai`** | Unified launcher, readiness doctor, and local telemetry server |
 | **`cadre-web`** | Static Svelte 5 web cockpit and local telemetry UI |
-| **`goose-cli`**, **`buzz-agent`**, **`pi-acp`**, **`amp-acp`** | Supported Agent Client Protocol (ACP) harnesses (`amp-acp` via overlay, unfree) |
+| **`goose-cli`**, **`buzz-agent`**, **`pi-acp`**, **`codex-acp`**, **`amp-acp`**, **`claude-agent-acp`** | Supported Agent Client Protocol (ACP) harnesses (`amp-acp` and `claude-agent-acp` unfree, in `legacyPackages`) |
 | **`mesh-llm`** (`mesh-llm-cuda`, `mesh-llm-rocm`, `mesh-llm-vulkan` for GPUs) | Distributed LLM inference over peer-to-peer mesh |
 | **`buzz-app`**, **`buzz-cli`**, **`buzz-relay`**, **`buzz-acp`**, **`buzz-dev-mcp`** | Self-hosted Nostr team chat, relay (`nixosModules.buzz-relay`), ACP bridge, and MCP server |
 | **`berd`** | Native desktop workspace for local Goose agents |
