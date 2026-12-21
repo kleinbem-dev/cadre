@@ -72,6 +72,17 @@ let
           respondTo = "allowlist";
           owner = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
           allowlist = [ "deadbeef" ];
+          parallel = 3;
+          heartbeat = {
+            interval = 3600;
+            prompt = "Check the open reviews.";
+          };
+          teamInstructions = "Keep replies short.";
+          git = {
+            name = "Cadre Helper";
+            email = "helper@bots.example.com";
+            signingKeyFile = "/run/secrets/helper-ssh-key";
+          };
         };
         piBot = {
           relayUrl = "wss://buzz.example.com";
@@ -356,6 +367,24 @@ pkgs.runCommand "cadre-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
   grep -q 'LoadCredential=key:/run/secrets/buzz-helper-key' ${buzzUnit}/cadre-buzz-helper.service
   grep -q 'SystemCallFilter=@system-service' ${buzzUnit}/cadre-buzz-helper.service
   grep -q 'UMask=0077' ${buzzUnit}/cadre-buzz-helper.service
+  # Parallel harnesses, heartbeat, team instructions, git identity with SSH signing
+  helperSvc=${buzzUnit}/cadre-buzz-helper.service
+  grep -q 'BUZZ_ACP_AGENTS=3' $helperSvc
+  grep -q 'BUZZ_ACP_HEARTBEAT_INTERVAL=3600' $helperSvc
+  grep -qx 'Check the open reviews.' "$(sed -n 's/.*BUZZ_ACP_HEARTBEAT_PROMPT_FILE=\([^"]*\)".*/\1/p' $helperSvc)"
+  grep -q '"GIT_AUTHOR_NAME=Cadre Helper"' $helperSvc
+  grep -q 'GIT_COMMITTER_EMAIL=helper@bots.example.com' $helperSvc
+  grep -q 'GIT_CONFIG_VALUE_0=ssh' $helperSvc
+  grep -q 'GIT_CONFIG_KEY_2=commit.gpgSign' $helperSvc
+  grep -q 'LoadCredential=git-signing-key:/run/secrets/helper-ssh-key' $helperSvc
+  helperStart=$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' $helperSvc)
+  grep -q 'GIT_CONFIG_VALUE_1="$CREDENTIALS_DIRECTORY/git-signing-key"' "$helperStart"
+  grep -q 'BUZZ_ACP_TEAM_INSTRUCTIONS=' "$helperStart"
+  grep -q '/bin/ssh-keygen\|openssh' $helperSvc
+  # Defaults leave buzz-acp's own settings alone.
+  for v in BUZZ_ACP_AGENTS BUZZ_ACP_HEARTBEAT GIT_CONFIG_COUNT GIT_AUTHOR_NAME; do
+    if grep -q "$v" ${piUnit}/cadre-buzz-piBot.service; then echo "piBot got $v" >&2; exit 1; fi
+  done
 
   # Non-goose ACP adapters: zero-arg stdio launch, Pi provider/settings files, Amp EnvironmentFile, and buzz-agent local OpenAI wiring
   grep -q 'BUZZ_ACP_AGENT_COMMAND=pi-acp' ${piUnit}/cadre-buzz-piBot.service
