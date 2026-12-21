@@ -374,12 +374,17 @@ pkgs.runCommand "cadre-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
   grep -qx 'Check the open reviews.' "$(sed -n 's/.*BUZZ_ACP_HEARTBEAT_PROMPT_FILE=\([^"]*\)".*/\1/p' $helperSvc)"
   grep -q '"GIT_AUTHOR_NAME=Cadre Helper"' $helperSvc
   grep -q 'GIT_COMMITTER_EMAIL=helper@bots.example.com' $helperSvc
-  grep -q 'GIT_CONFIG_VALUE_0=ssh' $helperSvc
-  grep -q 'GIT_CONFIG_KEY_2=commit.gpgSign' $helperSvc
+  for kv in GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=gpg.format GIT_CONFIG_VALUE_0=ssh \
+    GIT_CONFIG_KEY_1=user.signingKey GIT_CONFIG_KEY_2=commit.gpgSign GIT_CONFIG_VALUE_2=true \
+    GIT_CONFIG_KEY_3=tag.gpgSign GIT_CONFIG_VALUE_3=true; do
+    grep -q "Environment=\"$kv\"" $helperSvc || { echo "missing $kv" >&2; exit 1; }
+  done
   grep -q 'LoadCredential=git-signing-key:/run/secrets/helper-ssh-key' $helperSvc
   helperStart=$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' $helperSvc)
   grep -q 'GIT_CONFIG_VALUE_1="$CREDENTIALS_DIRECTORY/git-signing-key"' "$helperStart"
-  grep -q 'BUZZ_ACP_TEAM_INSTRUCTIONS=' "$helperStart"
+  grep -qx 'export BUZZ_ACP_TEAM_INSTRUCTIONS' "$helperStart"
+  teamFile=$(sed -n 's/^BUZZ_ACP_TEAM_INSTRUCTIONS=$(< \(.*\))$/\1/p' "$helperStart")
+  grep -qx 'Keep replies short.' "$teamFile"
   grep -q '/bin/ssh-keygen\|openssh' $helperSvc
   # Defaults leave buzz-acp's own settings alone.
   for v in BUZZ_ACP_AGENTS BUZZ_ACP_HEARTBEAT GIT_CONFIG_COUNT GIT_AUTHOR_NAME; do
