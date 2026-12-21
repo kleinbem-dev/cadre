@@ -24,8 +24,11 @@ if [ -s "$file" ]; then
     mv -f "$file" "$file.invalid"
   fi
 fi
+# A damaged state only costs the retirement of dropped tools, not the activation.
 previous='{}'
-[ -s "$state" ] && previous=$(jq -c . "$state")
+if [ -s "$state" ] && ! previous=$(jq -ce 'objects' "$state" 2>/dev/null); then
+  previous='{}'
+fi
 
 tmp=$(mktemp "$(dirname "$file")/.cadre-permission.XXXXXX")
 mkdir -p "$(dirname "$state")"

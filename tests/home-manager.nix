@@ -299,7 +299,9 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/codecrucible
   test -x ${files}/home-path/bin/agent-task-queue
   test -x ${files}/home-path/bin/aittributor
-  test -x ${files}/home-path/bin/nono
+  ${
+    if lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.nono then "test -x" else "test ! -e"
+  } ${files}/home-path/bin/nono
   test -x ${files}/home-path/bin/berd
   # Only where nixpkgs builds it (x86_64-linux).
   ${
@@ -364,6 +366,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   "$permBin" $perm/permission.yaml $perm/nothing.json $perm/state.json
   test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '[]'
   test ! -e $perm/state.json
+  # A damaged state file doesn't abort the activation either.
+  echo 'not json' >$perm/broken.json
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/broken.json
+  test "$(jq -c . $perm/broken.json)" = "$(jq -c . "$permDeclared")"
   # A `user` that isn't a map doesn't abort the activation.
   echo 'user: []' >$perm/odd.yaml
   "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
