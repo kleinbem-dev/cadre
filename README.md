@@ -124,7 +124,7 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
           services.cadre = {
             enable = true;
             autoStart = true; # or false on workstations so idle memory doesn't starve builds
-            tools.enable = true; # Block toolkit: review, ai-rules, braindump, codecrucible, buzz-cli, Nostr git helpers, …
+            tools.enable = true; # Block toolkit: review, ai-rules, braindump, codecrucible, buzz-cli, Nostr git helpers, nono sandbox, …
             desktop.enable = true; # installs Berd GUI and Buzz chat alongside CLI
             backend = "mesh"; # or "ollama"
             models = [ "Qwen3-14B-Q4_K_M" ];
@@ -197,6 +197,8 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     goose.extensions.buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
     # goose.settings.GOOSE_MODE = "smart_approve"; # any other config.yaml key
     # goose.enableMcpIntegration = true; # also home-manager's programs.mcp.servers (shared with claude-code, codex, …)
+    # goose.permissions.developer__shell = "ask_before"; # merged into permission.yaml
+    # goose.hints = "Prefer small commits."; # ~/.config/goose/.goosehints, for every session
 
     # goose.model = "Qwen3-8B-Q4_K_M"; # defaults to the first of models; null leaves it to `goose configure`
     # goose.contextLimit = 65536; # for plain `goose`; `cadre session` and `cadre gui` use the limit MeshLLM reports

@@ -1,0 +1,57 @@
+# shellcheck shell=bash
+# cadre-goose-permissions FILE DECLARED STATE: enforce declared tool permissions in
+# Goose's permission.yaml, which Goose also writes ("always allow" answers). A declared
+# tool is moved to its level; every other entry is left alone. STATE keeps the last
+# declared ones, so a tool no longer declared leaves the level cadre put it in.
+file=$1
+declared=$2
+state=$3
+
+if [ "$(jq -c . "$declared")" = "{}" ] && [ ! -s "$state" ]; then
+  exit 0
+fi
+
+old='{}'
+if [ -s "$file" ]; then
+  if yq -e 'type == "!!map"' "$file" >/dev/null 2>&1; then
+    old=$(yq -o json -I0 '.' "$file")
+  else
+    mv -f "$file" "$file.invalid"
+  fi
+fi
+previous='{}'
+[ -s "$state" ] && previous=$(jq -c . "$state")
+
+mkdir -p "$(dirname "$file")"
+tmp=$(mktemp "$(dirname "$file")/.cadre-permission.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+# Goose needs all three lists in a section it reads.
+# shellcheck disable=SC2016 # jq variables, not shell ones
+jq -n --argjson old "$old" --argjson new "$(jq -c . "$declared")" --argjson prev "$previous" '
+  def levels: ["always_allow", "ask_before", "never_allow"];
+  ($old.user // {}) as $user
+  | (reduce levels[] as $l ($user; .[$l] = ((.[$l] // []) | map(select(type == "string")))))
+  | reduce ($prev | to_entries[] | select($new[.key] == null)) as $gone (.;
+      .[$gone.value] |= map(select(. != $gone.key)))
+  | reduce ($new | to_entries[]) as $e (.;
+      reduce levels[] as $l (.; .[$l] |= map(select(. != $e.key)))
+      | .[$e.value] += [$e.key])
+  | $old + {user: .}
+' | yq -P -o yaml '.' >"$tmp"
+
+if [ -e "$file" ]; then
+  chmod --reference="$file" "$tmp" 2>/dev/null || chmod 0600 "$tmp"
+else
+  chmod 0600 "$tmp"
+fi
+mv -f "$tmp" "$file"
+trap - EXIT
+
+if [ "$(jq -c . "$declared")" = "{}" ]; then
+  rm -f -- "$state"
+else
+  mkdir -p "$(dirname "$state")"
+  jq -c . "$declared" >"$state.tmp"
+  mv -f "$state.tmp" "$state"
+fi

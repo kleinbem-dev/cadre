@@ -174,7 +174,7 @@ in
       description = "Whether to install goose and cadre CLI, set up for the local node.";
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers) and the nono agent sandbox";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -377,6 +377,7 @@ in
           (lib.optional (pkgs ? codecrucible) pkgs.codecrucible)
           (lib.optional (pkgs ? agent-task-queue) pkgs.agent-task-queue)
           (lib.optional (pkgs ? aittributor) pkgs.aittributor)
+          (lib.optional (pkgs ? nono && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.nono) pkgs.nono)
         ];
         # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
         sessionVariables = lib.mkIf (pkgs ? agent-task-queue) {

@@ -225,6 +225,16 @@ let
     text = builtins.readFile ./goose-agents.sh;
   };
 
+  goosePermissions = pkgs.writeShellApplication {
+    name = "cadre-goose-permissions";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+      pkgs.yq-go
+    ];
+    text = builtins.readFile ./goose-permissions.sh;
+  };
+
   gooseMerge = pkgs.writeShellApplication {
     name = "cadre-goose-merge";
     runtimeInputs = [
@@ -391,6 +401,40 @@ in
         '';
       };
 
+      permissions = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.enum [
+            "always_allow"
+            "ask_before"
+            "never_allow"
+          ]
+        );
+        default = { };
+        example = {
+          developer__shell = "ask_before";
+          github__delete_repository = "never_allow";
+        };
+        description = ''
+          Tool permissions (`<extension>__<tool>`) to enforce in
+          `~/.config/goose/permission.yaml`, which Goose also writes when you
+          answer "always allow". A declared tool is moved to its level, every
+          other entry is kept, and a tool dropped from here leaves the level it
+          was put in. Goose asks per tool only in its `approve` and
+          `smart_approve` modes (`GOOSE_MODE`).
+        '';
+      };
+
+      hints = lib.mkOption {
+        type = lib.types.nullOr lib.types.lines;
+        default = null;
+        example = "Prefer small, reviewable commits.";
+        description = ''
+          Global hints for every Goose session, written to
+          `~/.config/goose/.goosehints`. Goose adds a project's own
+          `.goosehints` and `AGENTS.md` to them. `null` leaves the file alone.
+        '';
+      };
+
       enableMcpIntegration = lib.mkOption {
         type = lib.types.bool;
         default = false;
@@ -452,7 +496,7 @@ in
       };
     };
 
-    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers)";
+    tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers) and the nono agent sandbox";
 
     desktop.enable = lib.mkOption {
       type = lib.types.bool;
@@ -527,6 +571,7 @@ in
         };
         xdg.configFile = {
           "goose/custom_providers/cadre.json".text = builtins.toJSON providerConfig;
+          "goose/.goosehints" = lib.mkIf (cfg.goose.hints != null) { text = cfg.goose.hints; };
         };
       })
 
@@ -536,6 +581,9 @@ in
           run ${lib.getExe gooseMerge} ${lib.escapeShellArg "${config.xdg.configHome}/goose/config.yaml"} ${
             (pkgs.formats.json { }).generate "cadre-goose-settings.json" gooseSettings
           } ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-declared.json"}
+          run ${lib.getExe goosePermissions} ${lib.escapeShellArg "${config.xdg.configHome}/goose/permission.yaml"} ${
+            (pkgs.formats.json { }).generate "cadre-goose-permissions.json" cfg.goose.permissions
+          } ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-permissions.json"}
           run ${lib.getExe gooseAgents} ${lib.escapeShellArg "${config.xdg.configHome}/goose/agents"} ${gooseAgentsDir} ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-agents"}
         '';
       })
@@ -553,6 +601,7 @@ in
             (lib.optional (stack ? codecrucible) stack.codecrucible)
             (lib.optional (stack ? agent-task-queue) stack.agent-task-queue)
             (lib.optional (stack ? aittributor) stack.aittributor)
+            (lib.optional (pkgs ? nono && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.nono) pkgs.nono)
           ]
         );
         # tq defaults to one /tmp/agent-task-queue, which a second user can't write.
