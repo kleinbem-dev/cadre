@@ -246,6 +246,31 @@ let
     text = builtins.readFile ./goose-merge.sh;
   };
 
+  # User units don't get the login shell's PATH, which extensions' `cmd`s rely on.
+  gooseUnitEnv = [
+    "GOOSE_TELEMETRY_OFF=1"
+    "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:/usr/bin:/bin"
+  ];
+  gooseServe = pkgs.writeShellScript "cadre-goose-serve" ''
+    set -euo pipefail
+    GOOSE_SERVER__SECRET_KEY=$(${lib.getExe' pkgs.coreutils "cat"} ${lib.escapeShellArg (toString cfg.goose.serve.secretKeyFile)})
+    export GOOSE_SERVER__SECRET_KEY
+    exec ${
+      lib.escapeShellArgs (
+        [
+          (lib.getExe stack.goose-cli)
+          "serve"
+          "--host"
+          cfg.goose.serve.host
+          "--port"
+          (toString cfg.goose.serve.port)
+        ]
+        ++ lib.optional cfg.goose.serve.enableScheduler "--enable-scheduler"
+        ++ cfg.goose.serve.extraArgs
+      )
+    }
+  '';
+
   node = pkgs.writeShellScript "cadre-mesh-node" ''
     set -euo pipefail
     ${lib.getExe' pkgs.coreutils "install"} -D -m 0600 ${configFile} "$HOME/.mesh-llm/config.toml"
@@ -496,6 +521,88 @@ in
           dashboard list them.
         '';
       };
+
+      serve = {
+        enable = lib.mkEnableOption ''
+          `goose serve`, Goose as an ACP server over HTTP and WebSocket, as a
+          user service (Linux). Clients authenticate with the secret key'';
+
+        host = lib.mkOption {
+          type = lib.types.str;
+          default = "127.0.0.1";
+          description = "Address to listen on. Anything but loopback should also use `extraArgs` for TLS.";
+        };
+
+        port = lib.mkOption {
+          type = lib.types.port;
+          default = 3284;
+          description = "Port to listen on.";
+        };
+
+        secretKeyFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "/run/user/1000/secrets/goose-server-key";
+          description = ''
+            File with the key clients must present (`GOOSE_SERVER__SECRET_KEY`),
+            read when the service starts so it stays out of the Nix store.
+          '';
+        };
+
+        enableScheduler = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Whether the server also runs Goose's own scheduled recipes (`goose schedule add`).";
+        };
+
+        extraArgs = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [
+            "--tls"
+            "--with-builtin"
+            "developer"
+          ];
+          description = "Extra arguments for `goose serve`.";
+        };
+      };
+
+      jobs = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              recipe = lib.mkOption {
+                type = lib.types.either lib.types.path lib.types.str;
+                example = lib.literalExpression "./recipes/daily-report.yaml";
+                description = "Recipe file, or the name of one Goose finds (`~/.config/goose/recipes`, `GOOSE_RECIPE_PATH`).";
+              };
+              schedule = lib.mkOption {
+                type = lib.types.str;
+                example = "Mon..Fri 08:30";
+                description = "When to run it, as a systemd `OnCalendar` expression.";
+              };
+              params = lib.mkOption {
+                type = lib.types.attrsOf lib.types.str;
+                default = { };
+                description = "Recipe parameters (`--params KEY=VALUE`). No secrets: they end up in the Nix store.";
+              };
+              workingDirectory = lib.mkOption {
+                type = lib.types.nullOr lib.types.str;
+                default = null;
+                example = "/home/alice/src/project";
+                description = "Directory the recipe runs in; `null` is the home directory.";
+              };
+            };
+          }
+        );
+        default = { };
+        description = ''
+          Goose recipes run on a schedule, each as a systemd user timer and
+          service `cadre-goose-job-<name>` (Linux). Sessions are kept, so
+          `goose session list` shows each run. Missed runs catch up at the
+          next login.
+        '';
+      };
     };
 
     tools.enable = lib.mkEnableOption "Block builder toolkit (review, ai-rules, braindump, buzz-cli, buzz-dev-mcp, codecrucible, agent-task-queue, aittributor, Nostr git helpers) and the nono agent sandbox";
@@ -588,6 +695,74 @@ in
           } ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-permissions.json"}
           run ${lib.getExe gooseAgents} ${lib.escapeShellArg "${config.xdg.configHome}/goose/agents"} ${gooseAgentsDir} ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-agents"}
         '';
+      })
+
+      (lib.mkIf (cfg.goose.serve.enable || cfg.goose.jobs != { }) {
+        assertions = [
+          {
+            assertion = pkgs.stdenv.hostPlatform.isLinux;
+            message = "services.cadre.goose.serve and goose.jobs run as systemd user units, so Linux only.";
+          }
+          {
+            assertion = !cfg.goose.serve.enable || cfg.goose.serve.secretKeyFile != null;
+            message = "services.cadre.goose.serve needs secretKeyFile: goose serve refuses to start without a key.";
+          }
+        ];
+      })
+
+      (lib.mkIf (cfg.goose.serve.enable && pkgs.stdenv.hostPlatform.isLinux) {
+        systemd.user.services.cadre-goose-serve = {
+          Unit = {
+            Description = "Goose ACP server";
+            After = [ "network.target" ] ++ lib.optional cfg.node.enable "mesh-llm.service";
+          };
+          Service = {
+            ExecStart = "${gooseServe}";
+            Environment = gooseUnitEnv;
+            Restart = "on-failure";
+            RestartSec = 5;
+            NoNewPrivileges = true;
+          };
+          Install.WantedBy = [ "default.target" ];
+        };
+      })
+
+      (lib.mkIf (cfg.goose.jobs != { } && pkgs.stdenv.hostPlatform.isLinux) {
+        systemd.user.services = lib.mapAttrs' (
+          name: job:
+          lib.nameValuePair "cadre-goose-job-${name}" {
+            Unit.Description = "Goose recipe ${name}";
+            Service = {
+              Type = "oneshot";
+              ExecStart = lib.escapeShellArgs (
+                [
+                  (lib.getExe stack.goose-cli)
+                  "run"
+                  "--recipe"
+                  (toString job.recipe)
+                ]
+                ++ lib.concatMap (k: [
+                  "--params"
+                  "${k}=${job.params.${k}}"
+                ]) (lib.attrNames job.params)
+              );
+              Environment = gooseUnitEnv;
+              WorkingDirectory = if job.workingDirectory != null then job.workingDirectory else "%h";
+              NoNewPrivileges = true;
+            };
+          }
+        ) cfg.goose.jobs;
+        systemd.user.timers = lib.mapAttrs' (
+          name: job:
+          lib.nameValuePair "cadre-goose-job-${name}" {
+            Unit.Description = "Run the Goose recipe ${name}";
+            Timer = {
+              OnCalendar = job.schedule;
+              Persistent = true;
+            };
+            Install.WantedBy = [ "timers.target" ];
+          }
+        ) cfg.goose.jobs;
       })
 
       (lib.mkIf cfg.tools.enable {

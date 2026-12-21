@@ -201,6 +201,10 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     # goose.hints = "Prefer small commits."; # ~/.config/goose/.goosehints, for every session
 
     # goose.model = "Qwen3-8B-Q4_K_M"; # defaults to the first of models; null leaves it to `goose configure`
+
+    # Goose as an ACP server (HTTP/WebSocket) and recipes on timers, as systemd user units:
+    # goose.serve = { enable = true; secretKeyFile = "/run/user/1000/secrets/goose-key"; };
+    # goose.jobs.standup = { recipe = ./recipes/standup.yaml; schedule = "Mon..Fri 08:30"; };
     # goose.contextLimit = 65536; # for plain `goose`; `cadre session` and `cadre gui` use the limit MeshLLM reports
   };
 }

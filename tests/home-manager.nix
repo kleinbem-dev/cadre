@@ -60,6 +60,17 @@ let
               developer__shell = "ask_before";
               github__delete_repository = "never_allow";
             };
+            serve = {
+              enable = true;
+              secretKeyFile = "/run/user/1000/goose-key";
+              enableScheduler = true;
+            };
+            jobs.report = {
+              recipe = "daily-report";
+              schedule = "Mon..Fri 08:30";
+              params.team = "core";
+              workingDirectory = "/home/alice/src";
+            };
             settings.active_provider = "cadre";
             extensions.buzz = {
               cmd = "buzz-dev-mcp";
@@ -252,6 +263,24 @@ let
     legacyPackages = { };
   };
 
+  hmServeWithoutKey = home-manager.lib.homeManagerConfiguration {
+    pkgs = testPkgs;
+    modules = [
+      module
+      {
+        home = {
+          username = "heidi";
+          homeDirectory = "/home/heidi";
+          stateVersion = "26.05";
+        };
+        services.cadre = {
+          enable = true;
+          goose.serve.enable = true;
+        };
+      }
+    ];
+  };
+
   hmMissingHarness = home-manager.lib.homeManagerConfiguration {
     inherit pkgs;
     modules = [
@@ -321,6 +350,27 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   grep -Eq '"model": *""' ${files}/home-files/.config/cadre/agents.json
 
   test "${if !(builtins.tryEval hmMissingHarness).success then "1" else "0"}" = "1"
+  test "${
+    if !(builtins.tryEval hmServeWithoutKey.activationPackage.drvPath).success then "1" else "0"
+  }" = "1"
+
+  # goose serve as a user service; the key is read from its file at start.
+  serveUnit=${files}/home-files/.config/systemd/user/cadre-goose-serve.service
+  grep -q 'WantedBy=default.target' $serveUnit
+  grep -qx 'After=mesh-llm.service' $serveUnit
+  grep -q 'Environment=.*GOOSE_TELEMETRY_OFF=1' $serveUnit
+  serve=$(sed -n 's/^ExecStart=//p' $serveUnit)
+  grep -q '/run/user/1000/goose-key' $serve
+  grep -q "serve --host 127.0.0.1 --port 3284 --enable-scheduler" $serve
+
+  # Recipe jobs: a timer and a oneshot service each.
+  grep -q 'OnCalendar=Mon..Fri 08:30' ${files}/home-files/.config/systemd/user/cadre-goose-job-report.timer
+  grep -q 'Persistent=true' ${files}/home-files/.config/systemd/user/cadre-goose-job-report.timer
+  jobUnit=${files}/home-files/.config/systemd/user/cadre-goose-job-report.service
+  grep -q 'Type=oneshot' $jobUnit
+  grep -q "ExecStart=.*/bin/goose run --recipe daily-report --params 'team=core'" $jobUnit
+  grep -q 'WorkingDirectory=/home/alice/src' $jobUnit
+  test ! -e ${filesOllama}/home-files/.config/systemd/user/cadre-goose-serve.service
 
   # Goose custom provider provisioned declaratively (mesh.json left to runtime writer)
   test -f ${files}/home-files/.config/goose/custom_providers/cadre.json
