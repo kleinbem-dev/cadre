@@ -364,6 +364,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   "$permBin" $perm/permission.yaml $perm/nothing.json $perm/state.json
   test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '[]'
   test ! -e $perm/state.json
+  # A `user` that isn't a map doesn't abort the activation.
+  echo 'user: []' >$perm/odd.yaml
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/odd.yaml)" = '["developer__shell"]'
   # A new file has all three lists, which goose needs.
   "$permBin" $perm/fresh.yaml "$permDeclared" $perm/fresh.json
   test "$(yq -o json -I0 '.user.always_allow' $perm/fresh.yaml)" = '[]'

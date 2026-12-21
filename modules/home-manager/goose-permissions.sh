@@ -32,11 +32,12 @@ mkdir -p "$(dirname "$state")"
 stateTmp=$(mktemp "$state.XXXXXX")
 trap 'rm -f "$tmp" "$stateTmp"' EXIT
 
-# Goose needs all three lists in a section it reads.
+# Goose needs all three lists in a section it reads; a `user` that isn't a map
+# (goose can't read it either) is replaced.
 # shellcheck disable=SC2016 # jq variables, not shell ones
 jq -n --argjson old "$old" --argjson new "$(jq -c . "$declared")" --argjson prev "$previous" '
   def levels: ["always_allow", "ask_before", "never_allow"];
-  ($old.user // {}) as $user
+  (if ($old.user | type) == "object" then $old.user else {} end) as $user
   | (reduce levels[] as $l ($user; .[$l] = ((.[$l] // []) | map(select(type == "string")))))
   | reduce ($prev | to_entries[] | select($new[.key] == null)) as $gone (.;
       .[$gone.value] |= map(select(. != $gone.key)))
