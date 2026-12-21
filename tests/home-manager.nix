@@ -336,7 +336,20 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   grep -qx 'You are Cadre Planner, Planner. Breaks work into steps.' $sub/agents/planner.md
   # A file of the user's own is kept and not claimed.
   test "$(cat $sub/agents/writer.md)" = mine
-  test "$(cat $sub/state)" = planner.md
+  test "$(cut -d' ' -f2 $sub/state)" = planner.md
+  # An interrupted activation (file written, state not): identical content is claimed again.
+  rm $sub/state
+  "$agentsBin" $sub/agents $agentsSrc $sub/state
+  test "$(cut -d' ' -f2 $sub/state)" = planner.md
+  # A managed file the user changed is kept, and no longer cadre's.
+  cp $sub/state $sub/state.before
+  echo 'edited' >>$sub/agents/planner.md
+  "$agentsBin" $sub/agents $agentsSrc $sub/state
+  test "$(tail -n1 $sub/agents/planner.md)" = edited
+  test ! -e $sub/state
+  rm $sub/agents/planner.md
+  cp $sub/state.before $sub/state
+  "$agentsBin" $sub/agents $agentsSrc $sub/state
   # Teammates dropped later go again; the user's file stays.
   mkdir -p $sub/none
   "$agentsBin" $sub/agents $sub/none $sub/state

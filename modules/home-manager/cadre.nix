@@ -218,7 +218,10 @@ let
   );
   gooseAgents = pkgs.writeShellApplication {
     name = "cadre-goose-agents";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+    ];
     text = builtins.readFile ./goose-agents.sh;
   };
 
