@@ -707,7 +707,16 @@ in
             assertion = !cfg.goose.serve.enable || cfg.goose.serve.secretKeyFile != null;
             message = "services.cadre.goose.serve needs secretKeyFile: goose serve refuses to start without a key.";
           }
-        ];
+          {
+            # Without it, goose has no cadre provider and none of goose.settings.
+            assertion = cfg.goose.enable;
+            message = "services.cadre.goose.serve and goose.jobs need services.cadre.goose.enable.";
+          }
+        ]
+        ++ lib.mapAttrsToList (name: _: {
+          assertion = builtins.match "^[a-zA-Z0-9_-]+$" name != null;
+          message = "services.cadre.goose.jobs name '${name}' must match ^[a-zA-Z0-9_-]+$";
+        }) cfg.goose.jobs;
       })
 
       (lib.mkIf (cfg.goose.serve.enable && pkgs.stdenv.hostPlatform.isLinux) {
