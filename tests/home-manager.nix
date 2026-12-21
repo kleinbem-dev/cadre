@@ -376,6 +376,10 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   echo 'user: []' >$perm/odd.yaml
   "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
   test "$(yq -o json -I0 '.user.ask_before' $perm/odd.yaml)" = '["developer__shell"]'
+  printf 'user:\n  always_allow: "foo"\n  ask_before: true\n' >$perm/odd.yaml
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/odd.yaml)" = '["developer__shell"]'
+  test "$(yq -o json -I0 '.user.always_allow' $perm/odd.yaml)" = '[]'
   # A new file has all three lists, which goose needs.
   "$permBin" $perm/fresh.yaml "$permDeclared" $perm/fresh.json
   test "$(yq -o json -I0 '.user.always_allow' $perm/fresh.yaml)" = '[]'

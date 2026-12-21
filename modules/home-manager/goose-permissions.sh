@@ -35,20 +35,23 @@ mkdir -p "$(dirname "$state")"
 stateTmp=$(mktemp "$state.XXXXXX")
 trap 'rm -f "$tmp" "$stateTmp"' EXIT
 
-# Goose needs all three lists in a section it reads; a `user` that isn't a map
-# (goose can't read it either) is replaced.
+# Goose needs all three lists in a section it reads; a `user` or a level of a shape
+# goose can't read either is replaced. Should the merge still fail, the file stays.
 # shellcheck disable=SC2016 # jq variables, not shell ones
-jq -n --argjson old "$old" --argjson new "$(jq -c . "$declared")" --argjson prev "$previous" '
+if ! jq -n --argjson old "$old" --argjson new "$(jq -c . "$declared")" --argjson prev "$previous" '
   def levels: ["always_allow", "ask_before", "never_allow"];
   (if ($old.user | type) == "object" then $old.user else {} end) as $user
-  | (reduce levels[] as $l ($user; .[$l] = ((.[$l] // []) | map(select(type == "string")))))
+  | (reduce levels[] as $l ($user; .[$l] = ((.[$l] | arrays // []) | map(select(type == "string")))))
   | reduce ($prev | to_entries[] | select((.value | IN(levels[])) and $new[.key] == null)) as $gone (.;
       .[$gone.value] |= map(select(. != $gone.key)))
   | reduce ($new | to_entries[]) as $e (.;
       reduce levels[] as $l (.; .[$l] |= map(select(. != $e.key)))
       | .[$e.value] += [$e.key])
   | $old + {user: .}
-' | yq -P -o yaml '.' >"$tmp"
+' | yq -P -o yaml '.' >"$tmp"; then
+  echo "cadre: couldn't merge goose.permissions into $file; left it as it was." >&2
+  exit 0
+fi
 
 if [ -e "$file" ]; then
   chmod --reference="$file" "$tmp" 2>/dev/null || chmod 0600 "$tmp"
