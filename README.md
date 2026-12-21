@@ -155,6 +155,10 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
               sessionPolicy = "thread"; # channel | thread
               respondTo = "owner-only"; # or "allowlist", "anyone"
               owner = "hex-pubkey-here";
+              # parallel = 3; # answer several channels or threads at once
+              # heartbeat = { interval = 3600; prompt = "Check the open reviews."; };
+              # teamInstructions = "Keep replies short.";
+              # git = { name = "Cadre Dev"; email = "dev@bots.example.com"; signingKeyFile = "/run/secrets/dev-ssh-key"; };
             };
           };
         }

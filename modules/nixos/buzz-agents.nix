@@ -226,6 +226,57 @@ let
         default = [ ];
         description = "Hex public keys the agent answers besides its owner, with `respondTo = \"allowlist\"`.";
       };
+
+      parallel = lib.mkOption {
+        type = lib.types.ints.between 1 32;
+        default = 1;
+        description = "Harness processes buzz-acp runs at once, so several channels or threads get answers in parallel.";
+      };
+
+      heartbeat = {
+        interval = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 0;
+          example = 3600;
+          description = "Seconds between prompts the agent gets unasked, to check on its work. 0 turns it off.";
+        };
+        prompt = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "Check the open review requests and report anything stuck.";
+          description = "What the heartbeat asks; `null` keeps buzz-acp's own prompt.";
+        };
+      };
+
+      teamInstructions = lib.mkOption {
+        type = lib.types.nullOr lib.types.lines;
+        default = null;
+        description = "Instructions shared by the team, layered after the agent's own and before its memory.";
+      };
+
+      git = {
+        name = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "Cadre Reviewer";
+          description = "Author and committer name of the agent's commits.";
+        };
+        email = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "reviewer@bots.example.com";
+          description = "Author and committer email of the agent's commits.";
+        };
+        signingKeyFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.externalPath;
+          default = null;
+          example = "/run/secrets/reviewer-ssh-signing-key";
+          description = ''
+            SSH private key the agent signs its commits and tags with. Like
+            `privateKeyFile`, the agent can read it: use a key only this bot has.
+          '';
+        };
+      };
     };
   };
 
@@ -244,11 +295,15 @@ let
       ]
       ++ lib.optional (cfg.backend == "mesh") "mesh-llm.service"
       ++ lib.optional (cfg.backend == "ollama") "ollama.service";
-      path = lib.optional (harnessPkg != null) harnessPkg ++ [
-        pkgs.buzz-cli
-        pkgs.git
-        pkgs.coreutils
-      ];
+      path =
+        lib.optional (harnessPkg != null) harnessPkg
+        ++ [
+          pkgs.buzz-cli
+          pkgs.git
+          pkgs.coreutils
+        ]
+        # git signs with ssh-keygen.
+        ++ lib.optional (agent.git.signingKeyFile != null) pkgs.openssh;
       environment = {
         HOME = "/var/lib/cadre-buzz-${name}";
         BUZZ_RELAY_URL = agent.relayUrl;
@@ -288,6 +343,33 @@ let
       }
       // lib.optionalAttrs (agent.allowlist != [ ]) {
         BUZZ_ACP_RESPOND_TO_ALLOWLIST = lib.concatStringsSep "," agent.allowlist;
+      }
+      // lib.optionalAttrs (agent.parallel != 1) {
+        BUZZ_ACP_AGENTS = toString agent.parallel;
+      }
+      // lib.optionalAttrs (agent.heartbeat.interval != 0) {
+        BUZZ_ACP_HEARTBEAT_INTERVAL = toString agent.heartbeat.interval;
+      }
+      // lib.optionalAttrs (agent.heartbeat.prompt != null) {
+        BUZZ_ACP_HEARTBEAT_PROMPT_FILE = "${pkgs.writeText "cadre-buzz-${name}-heartbeat.md" agent.heartbeat.prompt}";
+      }
+      // lib.optionalAttrs (agent.git.name != null) {
+        GIT_AUTHOR_NAME = agent.git.name;
+        GIT_COMMITTER_NAME = agent.git.name;
+      }
+      // lib.optionalAttrs (agent.git.email != null) {
+        GIT_AUTHOR_EMAIL = agent.git.email;
+        GIT_COMMITTER_EMAIL = agent.git.email;
+      }
+      // lib.optionalAttrs (agent.git.signingKeyFile != null) {
+        GIT_CONFIG_COUNT = "4";
+        GIT_CONFIG_KEY_0 = "gpg.format";
+        GIT_CONFIG_VALUE_0 = "ssh";
+        GIT_CONFIG_KEY_1 = "user.signingKey";
+        GIT_CONFIG_KEY_2 = "commit.gpgSign";
+        GIT_CONFIG_VALUE_2 = "true";
+        GIT_CONFIG_KEY_3 = "tag.gpgSign";
+        GIT_CONFIG_VALUE_3 = "true";
       };
       script = ''
         ${lib.optionalString (agent.harness == "goose") ''
@@ -300,13 +382,23 @@ let
           install -D -m 0644 ${piModelsConfig agent} "$HOME/.pi/agent/models.json"
           install -D -m 0644 ${piSettingsConfig agent} "$HOME/.pi/agent/settings.json"
         ''}
+        ${lib.optionalString (agent.teamInstructions != null) ''
+          BUZZ_ACP_TEAM_INSTRUCTIONS=$(< ${pkgs.writeText "cadre-buzz-${name}-team.md" agent.teamInstructions})
+          export BUZZ_ACP_TEAM_INSTRUCTIONS
+        ''}
+        ${lib.optionalString (agent.git.signingKeyFile != null) ''
+          export GIT_CONFIG_VALUE_1="$CREDENTIALS_DIRECTORY/git-signing-key"
+        ''}
         BUZZ_PRIVATE_KEY=$(< "$CREDENTIALS_DIRECTORY/key")
         export BUZZ_PRIVATE_KEY
         unset CREDENTIALS_DIRECTORY
         exec ${lib.getExe' pkgs.buzz-acp "buzz-acp"}
       '';
       serviceConfig = {
-        LoadCredential = [ "key:${agent.privateKeyFile}" ];
+        LoadCredential = [
+          "key:${agent.privateKeyFile}"
+        ]
+        ++ lib.optional (agent.git.signingKeyFile != null) "git-signing-key:${agent.git.signingKeyFile}";
         DynamicUser = true;
         StateDirectory = "cadre-buzz-${name}";
         WorkingDirectory = "/var/lib/cadre-buzz-${name}";
