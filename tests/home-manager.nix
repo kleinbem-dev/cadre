@@ -55,6 +55,11 @@ let
           extraArgs = [ "--hm-extra-flag" ];
           goose = {
             contextLimit = 65536;
+            hints = "Prefer small commits.";
+            permissions = {
+              developer__shell = "ask_before";
+              github__delete_repository = "never_allow";
+            };
             settings.active_provider = "cadre";
             extensions.buzz = {
               cmd = "buzz-dev-mcp";
@@ -294,6 +299,9 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -x ${files}/home-path/bin/codecrucible
   test -x ${files}/home-path/bin/agent-task-queue
   test -x ${files}/home-path/bin/aittributor
+  ${
+    if lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.nono then "test -x" else "test ! -e"
+  } ${files}/home-path/bin/nono
   test -x ${files}/home-path/bin/berd
   # Only where nixpkgs builds it (x86_64-linux).
   ${
@@ -318,6 +326,64 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test -f ${files}/home-files/.config/goose/custom_providers/cadre.json
   grep -q '"name":"cadre"' ${files}/home-files/.config/goose/custom_providers/cadre.json
   grep -q '"context_limit":65536' ${files}/home-files/.config/goose/custom_providers/cadre.json
+
+  # Global hints for every goose session
+  grep -qx 'Prefer small commits.' ${files}/home-files/.config/goose/.goosehints
+  test ! -e ${filesOllama}/home-files/.config/goose/.goosehints
+
+  # Tool permissions: declared tools move to their level, goose's own entries stay.
+  permBin=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-permissions' ${files}/activate | head -n1)
+  permDeclared=$(grep -o '/nix/store/[^ ]*cadre-goose-permissions.json' ${files}/activate | head -n1)
+  perm=$TMPDIR/permission
+  mkdir -p $perm
+  emptyPerm=$(grep -o '/nix/store/[^ ]*cadre-goose-permissions.json' ${filesOllama}/activate | head -n1)
+  "$permBin" $perm/none.yaml "$emptyPerm" $perm/none.json
+  test ! -e $perm/none.yaml
+  cat >$perm/permission.yaml <<'EOF'
+  user:
+    always_allow: [developer__shell, mine__tool]
+    ask_before: []
+    never_allow: []
+  smart_approve:
+    always_allow: [x__y]
+    ask_before: []
+    never_allow: []
+  EOF
+  "$permBin" $perm/permission.yaml "$permDeclared" $perm/state.json
+  test "$(yq -o json -I0 '.user.always_allow' $perm/permission.yaml)" = '["mine__tool"]'
+  test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '["developer__shell"]'
+  test "$(yq -o json -I0 '.user.never_allow' $perm/permission.yaml)" = '["github__delete_repository"]'
+  test "$(yq -o json -I0 '.smart_approve.always_allow' $perm/permission.yaml)" = '["x__y"]'
+  # Idempotent, and a dropped tool leaves the level cadre put it in.
+  "$permBin" $perm/permission.yaml "$permDeclared" $perm/state.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '["developer__shell"]'
+  echo '{"developer__shell":"ask_before"}' >$perm/after.json
+  "$permBin" $perm/permission.yaml $perm/after.json $perm/state.json
+  test "$(yq -o json -I0 '.user.never_allow' $perm/permission.yaml)" = '[]'
+  test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '["developer__shell"]'
+  test "$(yq -o json -I0 '.user.always_allow' $perm/permission.yaml)" = '["mine__tool"]'
+  echo '{}' >$perm/nothing.json
+  "$permBin" $perm/permission.yaml $perm/nothing.json $perm/state.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/permission.yaml)" = '[]'
+  test ! -e $perm/state.json
+  # A damaged state file doesn't abort the activation either.
+  echo 'not json' >$perm/broken.json
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/broken.json
+  echo '{"gone":"bogus","other":1}' >$perm/broken.json
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/broken.json
+  test "$(jq -c . $perm/broken.json)" = "$(jq -c . "$permDeclared")"
+  # A `user` that isn't a map doesn't abort the activation.
+  echo 'user: []' >$perm/odd.yaml
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/odd.yaml)" = '["developer__shell"]'
+  printf 'user:\n  always_allow: "foo"\n  ask_before: true\n' >$perm/odd.yaml
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/odd.json
+  test "$(yq -o json -I0 '.user.ask_before' $perm/odd.yaml)" = '["developer__shell"]'
+  test "$(yq -o json -I0 '.user.always_allow' $perm/odd.yaml)" = '[]'
+  # A new file has all three lists, which goose needs.
+  "$permBin" $perm/fresh.yaml "$permDeclared" $perm/fresh.json
+  test "$(yq -o json -I0 '.user.always_allow' $perm/fresh.yaml)" = '[]'
+  test "$(stat -c %a $perm/fresh.yaml)" = 600
 
   # Goose teammates become goose subagents, as real files; other harnesses don't.
   agentsBin=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-agents' ${files}/activate | head -n1)
