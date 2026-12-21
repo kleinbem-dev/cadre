@@ -42,7 +42,7 @@ jq -n --argjson old "$old" --argjson new "$(jq -c . "$declared")" --argjson prev
   def levels: ["always_allow", "ask_before", "never_allow"];
   (if ($old.user | type) == "object" then $old.user else {} end) as $user
   | (reduce levels[] as $l ($user; .[$l] = ((.[$l] // []) | map(select(type == "string")))))
-  | reduce ($prev | to_entries[] | select($new[.key] == null)) as $gone (.;
+  | reduce ($prev | to_entries[] | select((.value | IN(levels[])) and $new[.key] == null)) as $gone (.;
       .[$gone.value] |= map(select(. != $gone.key)))
   | reduce ($new | to_entries[]) as $e (.;
       reduce levels[] as $l (.; .[$l] |= map(select(. != $e.key)))

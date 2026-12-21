@@ -369,6 +369,8 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   # A damaged state file doesn't abort the activation either.
   echo 'not json' >$perm/broken.json
   "$permBin" $perm/odd.yaml "$permDeclared" $perm/broken.json
+  echo '{"gone":"bogus","other":1}' >$perm/broken.json
+  "$permBin" $perm/odd.yaml "$permDeclared" $perm/broken.json
   test "$(jq -c . $perm/broken.json)" = "$(jq -c . "$permDeclared")"
   # A `user` that isn't a map doesn't abort the activation.
   echo 'user: []' >$perm/odd.yaml
