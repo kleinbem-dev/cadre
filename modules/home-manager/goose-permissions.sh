@@ -11,6 +11,11 @@ if [ "$(jq -c . "$declared")" = "{}" ] && [ ! -s "$state" ]; then
   exit 0
 fi
 
+mkdir -p "$(dirname "$file")"
+# Goose takes this lock (flock) for its own read, change and write of the file.
+exec 9>"$file.lock"
+flock 9
+
 old='{}'
 if [ -s "$file" ]; then
   if yq -e 'type == "!!map"' "$file" >/dev/null 2>&1; then
@@ -22,9 +27,10 @@ fi
 previous='{}'
 [ -s "$state" ] && previous=$(jq -c . "$state")
 
-mkdir -p "$(dirname "$file")"
 tmp=$(mktemp "$(dirname "$file")/.cadre-permission.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+mkdir -p "$(dirname "$state")"
+stateTmp=$(mktemp "$state.XXXXXX")
+trap 'rm -f "$tmp" "$stateTmp"' EXIT
 
 # Goose needs all three lists in a section it reads.
 # shellcheck disable=SC2016 # jq variables, not shell ones
@@ -45,13 +51,11 @@ if [ -e "$file" ]; then
 else
   chmod 0600 "$tmp"
 fi
+# Both are staged before either is replaced, so a failed write changes neither.
+jq -c . "$declared" >"$stateTmp"
 mv -f "$tmp" "$file"
-trap - EXIT
-
 if [ "$(jq -c . "$declared")" = "{}" ]; then
   rm -f -- "$state"
 else
-  mkdir -p "$(dirname "$state")"
-  jq -c . "$declared" >"$state.tmp"
-  mv -f "$state.tmp" "$state"
+  mv -f "$stateTmp" "$state"
 fi

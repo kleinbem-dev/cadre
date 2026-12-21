@@ -229,6 +229,7 @@ let
     name = "cadre-goose-permissions";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.flock
       pkgs.jq
       pkgs.yq-go
     ];
@@ -417,10 +418,11 @@ in
         description = ''
           Tool permissions (`<extension>__<tool>`) to enforce in
           `~/.config/goose/permission.yaml`, which Goose also writes when you
-          answer "always allow". A declared tool is moved to its level, every
-          other entry is kept, and a tool dropped from here leaves the level it
-          was put in. Goose asks per tool only in its `approve` and
-          `smart_approve` modes (`GOOSE_MODE`).
+          answer "always allow". A declared tool is moved to its level and every
+          other entry is kept. A tool dropped from here is taken out of the level
+          cadre put it in again, so Goose treats it as it would without cadre.
+          Goose asks per tool only in its `approve` and `smart_approve` modes
+          (`GOOSE_MODE`).
         '';
       };
 
