@@ -95,12 +95,12 @@ let
     models = [
       {
         name = defaultModel;
-        context_limit = 32768;
+        context_limit = cfg.goose.contextLimit;
       }
     ]
     ++ lib.optional (cfg.backend != "ollama" && defaultModel != "cadre") {
       name = "cadre";
-      context_limit = 32768;
+      context_limit = cfg.goose.contextLimit;
     };
     timeout_seconds = 600;
     supports_streaming = true;
@@ -189,6 +189,39 @@ let
     })
     cfg.goose.settings
   ];
+  # Goose teammates as goose subagents, which a session can delegate to (goose's summon).
+  gooseAgentFile =
+    id: agent:
+    let
+      frontmatter = [
+        "name: ${builtins.toJSON id}"
+        "description: ${builtins.toJSON "${agent.role}: ${agent.description}"}"
+      ]
+      ++ lib.optional (agent.model != null) "model: ${builtins.toJSON agent.model}";
+    in
+    pkgs.writeText "${id}.md" ''
+      ---
+      ${lib.concatLines frontmatter}---
+
+      ${
+        if agent.systemPrompt != null then
+          agent.systemPrompt
+        else
+          "You are ${agent.name}, ${agent.role}. ${agent.description}"
+      }
+    '';
+  gooseAgentsDir = pkgs.linkFarm "cadre-goose-agents" (
+    lib.mapAttrsToList (id: agent: {
+      name = "${id}.md";
+      path = gooseAgentFile id agent;
+    }) (lib.filterAttrs (_: agent: agent.harness == "goose") cfg.agents)
+  );
+  gooseAgents = pkgs.writeShellApplication {
+    name = "cadre-goose-agents";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./goose-agents.sh;
+  };
+
   gooseMerge = pkgs.writeShellApplication {
     name = "cadre-goose-merge";
     runtimeInputs = [
@@ -321,6 +354,16 @@ in
         '';
       };
 
+      contextLimit = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 32768;
+        description = ''
+          Context limit in tokens of the `cadre` provider, which goose plans
+          compaction with. `cadre session` and `cadre gui` use the limit the
+          MeshLLM node reports for the model instead.
+        '';
+      };
+
       settings = lib.mkOption {
         type = lib.types.attrsOf lib.types.anything;
         default = { };
@@ -432,7 +475,9 @@ in
       '';
       description = ''
         Declarative AI teammates exposed to `cadre session --agent <id>`,
-        `cadre agents`, and `cadre web`.
+        `cadre agents`, and `cadre web`. Those with the goose harness are also
+        goose subagents (`~/.config/goose/agents/<id>.md`), which a goose
+        session can hand work to.
       '';
     };
   };
@@ -488,6 +533,7 @@ in
           run ${lib.getExe gooseMerge} ${lib.escapeShellArg "${config.xdg.configHome}/goose/config.yaml"} ${
             (pkgs.formats.json { }).generate "cadre-goose-settings.json" gooseSettings
           } ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-declared.json"}
+          run ${lib.getExe gooseAgents} ${lib.escapeShellArg "${config.xdg.configHome}/goose/agents"} ${gooseAgentsDir} ${lib.escapeShellArg "${config.xdg.stateHome}/cadre/goose-agents"}
         '';
       })
 

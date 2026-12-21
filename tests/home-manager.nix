@@ -54,6 +54,7 @@ let
           joinFile = "/run/user/1000/cadre-join";
           extraArgs = [ "--hm-extra-flag" ];
           goose = {
+            contextLimit = 65536;
             settings.active_provider = "cadre";
             extensions.buzz = {
               cmd = "buzz-dev-mcp";
@@ -74,6 +75,16 @@ let
             coder = {
               name = "Codex Coder";
               harness = "codex-acp";
+            };
+            planner = {
+              name = "Cadre Planner";
+              role = "Planner";
+              description = "Breaks work into steps.";
+              model = "Qwen3-Planner";
+            };
+            writer = {
+              role = "Writer";
+              systemPrompt = "Write short, plain docs.";
             };
           };
         };
@@ -306,6 +317,39 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   # Goose custom provider provisioned declaratively (mesh.json left to runtime writer)
   test -f ${files}/home-files/.config/goose/custom_providers/cadre.json
   grep -q '"name":"cadre"' ${files}/home-files/.config/goose/custom_providers/cadre.json
+  grep -q '"context_limit":65536' ${files}/home-files/.config/goose/custom_providers/cadre.json
+
+  # Goose teammates become goose subagents, as real files; other harnesses don't.
+  agentsBin=$(grep -o '/nix/store/[^ ]*/bin/cadre-goose-agents' ${files}/activate | head -n1)
+  agentsSrc=$(grep -o '/nix/store/[^ ]*-cadre-goose-agents ' ${files}/activate | head -n1)
+  sub=$TMPDIR/subagents
+  mkdir -p $sub/agents
+  echo 'mine' >$sub/agents/writer.md
+  "$agentsBin" $sub/agents $agentsSrc $sub/state
+  test -f $sub/agents/planner.md
+  test ! -L $sub/agents/planner.md
+  test ! -e $sub/agents/reviewer.md
+  test ! -e $sub/agents/coder.md
+  test "$(sed -n 2p $sub/agents/planner.md)" = 'name: "planner"'
+  grep -qx 'description: "Planner: Breaks work into steps."' $sub/agents/planner.md
+  grep -qx 'model: "Qwen3-Planner"' $sub/agents/planner.md
+  grep -qx 'You are Cadre Planner, Planner. Breaks work into steps.' $sub/agents/planner.md
+  # A file of the user's own is kept and not claimed.
+  test "$(cat $sub/agents/writer.md)" = mine
+  test "$(cat $sub/state)" = planner.md
+  # Teammates dropped later go again; the user's file stays.
+  mkdir -p $sub/none
+  "$agentsBin" $sub/agents $sub/none $sub/state
+  test ! -e $sub/agents/planner.md
+  test ! -e $sub/state
+  test "$(cat $sub/agents/writer.md)" = mine
+  rm $sub/agents/writer.md
+  "$agentsBin" $sub/agents $agentsSrc $sub/state
+  grep -qx 'Write short, plain docs.' $sub/agents/writer.md
+  if grep -q '^model:' $sub/agents/writer.md; then
+    echo "Expected no model line for a teammate without a model" >&2
+    exit 1
+  fi
   test ! -f ${files}/home-files/.config/goose/custom_providers/mesh.json
 
   # goose.settings and goose.extensions: merged into config.yaml at activation

@@ -380,7 +380,8 @@ write_custom_provider() {
   local desc="$4"
   local base_url="$5"
   local mdl="$6"
-  local nonce="${7:-}"
+  local ctx="$7"
+  local nonce="${8:-}"
   local providers="${XDG_CONFIG_HOME:-$HOME/.config}/goose/custom_providers"
   local target="$providers/$filename"
 
@@ -396,6 +397,7 @@ write_custom_provider() {
     --arg base "$base_url" \
     --arg model "$mdl" \
     --arg nonce "$nonce" \
+    --argjson ctx "$ctx" \
     '{
       name: $name,
       engine: "openai",
@@ -403,7 +405,7 @@ write_custom_provider() {
       description: $desc,
       api_key_env: "",
       base_url: $base,
-      models: [{name: $model, context_limit: 32768}],
+      models: [{name: $model, context_limit: $ctx}],
       timeout_seconds: 600,
       supports_streaming: true,
       requires_auth: false
@@ -576,6 +578,18 @@ if [ "${#served[@]}" -gt 0 ]; then
 fi
 model=${model:-$default_model}
 
+# goose doesn't read the served context from /v1/models: without it, goose compacts at a
+# fixed guess, or mesh-llm rejects prompts past its real limit.
+context_limit=32768
+if [ "$backend" = "mesh" ]; then
+  served_context=$(curl -fsS --max-time 2 "$(backend_endpoint mesh "$port")" 2>/dev/null |
+    jq -r --arg m "$model" 'first(.data[]? | select(.id == $m) | .metadata.context_length // empty | select(type == "number" and . > 0))' 2>/dev/null || true)
+  if [ -n "$served_context" ]; then
+    context_limit=$served_context
+    export GOOSE_CONTEXT_LIMIT=${GOOSE_CONTEXT_LIMIT:-$served_context}
+  fi
+fi
+
 session_sys_args=()
 if [ -n "$agent_system_prompt" ]; then
   session_sys_args=(--system "$agent_system_prompt")
@@ -597,7 +611,8 @@ if [ "$backend" = "ollama" ]; then
       "Ollama (cadre)" \
       "Local inference via Ollama" \
       "http://127.0.0.1:$port/v1" \
-      "$model"
+      "$model" \
+      "$context_limit"
     echo "Opening Berd on Ollama with $model..."
     export GOOSE_PROVIDER=cadre-ollama
     export GOOSE_MODEL="$model"
@@ -622,6 +637,7 @@ else
     "Distributed LLM inference via mesh-llm" \
     "http://127.0.0.1:$port/v1" \
     "$model" \
+    "$context_limit" \
     "x-capsule-client-nonce"
 
   export GOOSE_PROVIDER=mesh
