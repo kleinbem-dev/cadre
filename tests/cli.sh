@@ -53,8 +53,8 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$stubs"
 
 cat >"$stubs/goose" <<EOF
 #!$bash_bin
-printf 'CMD=goose ARGS=%s PROVIDER=%s MODEL=%s TELEMETRY=%s OLLAMA_HOST=%s\n' \
-  "\$*" "\${GOOSE_PROVIDER:-}" "\${GOOSE_MODEL:-}" "\${GOOSE_TELEMETRY_OFF:-}" "\${OLLAMA_HOST:-}" >"\$STUB_OUT"
+printf 'CMD=goose ARGS=%s PROVIDER=%s MODEL=%s TELEMETRY=%s OLLAMA_HOST=%s CONTEXT=%s\n' \
+  "\$*" "\${GOOSE_PROVIDER:-}" "\${GOOSE_MODEL:-}" "\${GOOSE_TELEMETRY_OFF:-}" "\${OLLAMA_HOST:-}" "\${GOOSE_CONTEXT_LIMIT:-}" >"\$STUB_OUT"
 EOF
 
 cat >"$stubs/berd" <<EOF
@@ -187,7 +187,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         if self.path == "/v1/models":
-            body = json.dumps({"data": [{"id": "Qwen3-Test-4B"}]}).encode()
+            body = json.dumps({"data": [{"id": "Qwen3-Test-4B", "metadata": {"context_length": 40960}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -335,6 +335,13 @@ if [ -n "$CADRE_SCRIPT" ]; then
   : >"$STUB_OUT"
   PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --backend auto --port "$mesh_port" -- --resume >/dev/null
   grep -q "MODEL=Qwen3-Test-4B" "$STUB_OUT" || fail "mesh auto model discovery failed: $(cat "$STUB_OUT")"
+  # The context limit MeshLLM reports for the model reaches goose and the provider file.
+  grep -q "CONTEXT=40960" "$STUB_OUT" || fail "served context limit not exported: $(cat "$STUB_OUT")"
+  [ "$(jq -r '.models[0].context_limit' "$XDG_CONFIG_HOME/goose/custom_providers/mesh.json")" = "40960" ] ||
+    fail "expected the served 40960 context_limit in mesh.json"
+  : >"$STUB_OUT"
+  GOOSE_CONTEXT_LIMIT=8192 PATH="$stubs:$PATH" "$bash_bin" "$CADRE_SCRIPT" --backend mesh --port "$mesh_port" >/dev/null
+  grep -q "CONTEXT=8192" "$STUB_OUT" || fail "a GOOSE_CONTEXT_LIMIT of the user's own was overridden: $(cat "$STUB_OUT")"
   grep -q "TELEMETRY=1" "$STUB_OUT" || fail "telemetry off not exported: $(cat "$STUB_OUT")"
 
   # `--agent @reviewer` selects ollama backend, model, and `--system` prompt from agents.json

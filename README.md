@@ -184,6 +184,8 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     desktop.enable = true; # adds Cadre (Berd) and Cadre (Buzz) menu entries on Linux
     backend = "mesh";
     models = [ "Qwen3-8B-Q4_K_M" ];
+    # A goose teammate is also a goose subagent (~/.config/goose/agents/reviewer.md),
+    # so a goose session can hand work to it:
     agents.reviewer = {
       name = "Cadre Reviewer";
       role = "Code Reviewer";
@@ -197,6 +199,7 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     # goose.enableMcpIntegration = true; # also home-manager's programs.mcp.servers (shared with claude-code, codex, …)
 
     # goose.model = "Qwen3-8B-Q4_K_M"; # defaults to the first of models; null leaves it to `goose configure`
+    # goose.contextLimit = 65536; # for plain `goose`; `cadre session` and `cadre gui` use the limit MeshLLM reports
   };
 }
 ```
