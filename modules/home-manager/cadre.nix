@@ -246,6 +246,7 @@ let
     text = builtins.readFile ./goose-merge.sh;
   };
 
+  systemdEscape = builtins.replaceStrings [ "%" ] [ "%%" ];
   # User units don't get the login shell's PATH, which extensions' `cmd`s rely on.
   gooseUnitEnv = [
     "GOOSE_TELEMETRY_OFF=1"
@@ -743,20 +744,25 @@ in
             Unit.Description = "Goose recipe ${name}";
             Service = {
               Type = "oneshot";
+              # systemd expands % specifiers even inside quotes.
               ExecStart = lib.escapeShellArgs (
-                [
-                  (lib.getExe stack.goose-cli)
-                  "run"
-                  "--recipe"
-                  (toString job.recipe)
-                ]
-                ++ lib.concatMap (k: [
-                  "--params"
-                  "${k}=${job.params.${k}}"
-                ]) (lib.attrNames job.params)
+                map systemdEscape (
+                  [
+                    (lib.getExe stack.goose-cli)
+                    "run"
+                    "--recipe"
+                    # A Nix path is copied to the store, so the job outlives the checkout.
+                    (if lib.isPath job.recipe then "${job.recipe}" else job.recipe)
+                  ]
+                  ++ lib.concatMap (k: [
+                    "--params"
+                    "${k}=${job.params.${k}}"
+                  ]) (lib.attrNames job.params)
+                )
               );
               Environment = gooseUnitEnv;
-              WorkingDirectory = if job.workingDirectory != null then job.workingDirectory else "%h";
+              WorkingDirectory =
+                if job.workingDirectory != null then systemdEscape job.workingDirectory else "%h";
               NoNewPrivileges = true;
             };
           }

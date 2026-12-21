@@ -69,7 +69,12 @@ let
               recipe = "daily-report";
               schedule = "Mon..Fri 08:30";
               params.team = "core";
+              params.zone = "100%";
               workingDirectory = "/home/alice/src";
+            };
+            jobs.local = {
+              recipe = ./home-manager.nix;
+              schedule = "daily";
             };
             settings.active_provider = "cadre";
             extensions.buzz = {
@@ -419,6 +424,9 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   grep -q 'Type=oneshot' $jobUnit
   grep -q "ExecStart=.*/bin/goose run --recipe daily-report --params 'team=core'" $jobUnit
   grep -q 'WorkingDirectory=/home/alice/src' $jobUnit
+  grep -q "'zone=100%%'" $jobUnit
+  # A recipe given as a Nix path runs from the store.
+  grep -q 'ExecStart=.* --recipe /nix/store/[^ ]*-home-manager.nix' ${files}/home-files/.config/systemd/user/cadre-goose-job-local.service
   test ! -e ${filesOllama}/home-files/.config/systemd/user/cadre-goose-serve.service
 
   # Goose custom provider provisioned declaratively (mesh.json left to runtime writer)
