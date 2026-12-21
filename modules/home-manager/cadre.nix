@@ -246,6 +246,7 @@ let
     text = builtins.readFile ./goose-merge.sh;
   };
 
+  # systemd expands % specifiers in unit values, quoted or not.
   systemdEscape = builtins.replaceStrings [ "%" ] [ "%%" ];
   # User units don't get the login shell's PATH, which extensions' `cmd`s rely on.
   gooseUnitEnv = [
@@ -724,7 +725,7 @@ in
         systemd.user.services.cadre-goose-serve = {
           Unit = {
             Description = "Goose ACP server";
-            After = [ "network.target" ] ++ lib.optional cfg.node.enable "mesh-llm.service";
+            After = lib.optional cfg.node.enable "mesh-llm.service";
           };
           Service = {
             ExecStart = "${gooseServe}";
@@ -741,25 +742,31 @@ in
         systemd.user.services = lib.mapAttrs' (
           name: job:
           lib.nameValuePair "cadre-goose-job-${name}" {
-            Unit.Description = "Goose recipe ${name}";
+            Unit = {
+              Description = "Goose recipe ${name}";
+              # A run caught up at login waits for the node.
+              After = lib.optional cfg.node.enable "mesh-llm.service";
+            };
             Service = {
               Type = "oneshot";
-              # systemd expands % specifiers even inside quotes.
-              ExecStart = lib.escapeShellArgs (
-                map systemdEscape (
-                  [
-                    (lib.getExe stack.goose-cli)
-                    "run"
-                    "--recipe"
-                    # A Nix path is copied to the store, so the job outlives the checkout.
-                    (if lib.isPath job.recipe then "${job.recipe}" else job.recipe)
-                  ]
-                  ++ lib.concatMap (k: [
-                    "--params"
-                    "${k}=${job.params.${k}}"
-                  ]) (lib.attrNames job.params)
-                )
-              );
+              # A script, so systemd neither expands % nor splits lines in the values.
+              ExecStart = "${pkgs.writeShellScript "cadre-goose-job-${name}" ''
+                exec ${
+                  lib.escapeShellArgs (
+                    [
+                      (lib.getExe stack.goose-cli)
+                      "run"
+                      "--recipe"
+                      # A Nix path is copied to the store, so the job outlives the checkout.
+                      (if lib.isPath job.recipe then "${job.recipe}" else job.recipe)
+                    ]
+                    ++ lib.concatMap (k: [
+                      "--params"
+                      "${k}=${job.params.${k}}"
+                    ]) (lib.attrNames job.params)
+                  )
+                }
+              ''}";
               Environment = gooseUnitEnv;
               WorkingDirectory =
                 if job.workingDirectory != null then systemdEscape job.workingDirectory else "%h";

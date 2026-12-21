@@ -422,11 +422,16 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   grep -q 'Persistent=true' ${files}/home-files/.config/systemd/user/cadre-goose-job-report.timer
   jobUnit=${files}/home-files/.config/systemd/user/cadre-goose-job-report.service
   grep -q 'Type=oneshot' $jobUnit
-  grep -q "ExecStart=.*/bin/goose run --recipe daily-report --params 'team=core'" $jobUnit
+  grep -qx 'After=mesh-llm.service' $jobUnit
+  jobStart=$(sed -n 's/^ExecStart=//p' $jobUnit)
+  grep -q "/bin/goose run --recipe daily-report --params 'team=core' --params 'zone=100%'" "$jobStart"
   grep -q 'WorkingDirectory=/home/alice/src' $jobUnit
-  grep -q "'zone=100%%'" $jobUnit
   # A recipe given as a Nix path runs from the store.
-  grep -q 'ExecStart=.* --recipe /nix/store/[^ ]*-home-manager.nix' ${files}/home-files/.config/systemd/user/cadre-goose-job-local.service
+  grep -q -- '--recipe /nix/store/[^ ]*-home-manager.nix' "$(sed -n 's/^ExecStart=//p' ${files}/home-files/.config/systemd/user/cadre-goose-job-local.service)"
+  if grep -q 'network.target' $serveUnit; then
+    echo "Expected no network.target in a user unit" >&2
+    exit 1
+  fi
   test ! -e ${filesOllama}/home-files/.config/systemd/user/cadre-goose-serve.service
 
   # Goose custom provider provisioned declaratively (mesh.json left to runtime writer)
