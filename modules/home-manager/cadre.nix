@@ -844,7 +844,7 @@ in
               name = "Cadre (Berd)";
               comment = "Private AI teammates on desktop (Goose over local inference)";
               exec = "cadre gui";
-              icon = "berd";
+              icon = "Berd";
               categories = [ "Development" ];
               terminal = false;
             };
@@ -854,7 +854,7 @@ in
               name = "Cadre (Buzz)";
               comment = "Buzz team chat with autonomous Cadre AI teammates";
               exec = "cadre chat";
-              icon = "buzz";
+              icon = "Buzz";
               categories = [
                 "Network"
                 "Chat"
