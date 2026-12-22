@@ -255,7 +255,7 @@ let
       };
       system.stateVersion = "26.05";
     }).config.services.mesh-llm.settings;
-  stateDirs =
+  configWith =
     extra:
     (pkgs.nixos {
       imports = [
@@ -270,7 +270,16 @@ let
         fsType = "tmpfs";
       };
       system.stateVersion = "26.05";
-    }).config.services.cadre.stateDirectories;
+    }).config;
+  stateDirs = extra: (configWith extra).services.cadre.stateDirectories;
+  ollamaCfg =
+    extra:
+    configWith {
+      imports = [ extra ];
+      services.cadre.backend = "ollama";
+    };
+  ollamaPkgOf = extra: (ollamaCfg extra).services.ollama.package;
+  ollamaStub = name: pkgs.writeShellScriptBin "ollama-${name}" "exit 0";
   # A startup model passed as a flag still gets fail_fast; with none, config.toml stays MeshLLM's.
   cliModelPolicy =
     (meshSettings { extraArgs = [ "--model=Qwen3-4B-Q4_K_M" ]; }).runtime.startup_failure_policy;
@@ -350,6 +359,14 @@ assert
   ];
 assert (stateDirs { services.cadre.enable = pkgs.lib.mkForce false; }) == [ ];
 assert noStartupModelSettings == { };
+# package follows the backend and reaches services.ollama; services.ollama.package still wins.
+assert (ollamaPkgOf { }).drvPath == (ollamaCfg { }).nixpkgs.pkgs.ollama.drvPath;
+assert (ollamaPkgOf { services.cadre.package = ollamaStub "cadre"; }).name == "ollama-cadre";
+assert
+  (ollamaPkgOf {
+    services.cadre.package = ollamaStub "cadre";
+    services.ollama.package = ollamaStub "direct";
+  }).name == "ollama-direct";
 pkgs.runCommand "cadre-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
   grep -q 'MESH_LLM_JOIN_FILE=%d/join-token' ${unit}/mesh-llm.service
   grep -q 'LoadCredential=join-token:/run/secrets/cadre-join' ${unit}/mesh-llm.service

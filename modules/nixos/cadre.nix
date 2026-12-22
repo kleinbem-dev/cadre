@@ -74,9 +74,16 @@ in
       '';
     };
 
-    package = lib.mkPackageOption pkgs "mesh-llm" {
-      example = "mesh-llm-cuda";
-      extraDescription = "Pick the variant with the native runtimes your GPU needs (when using mesh backend).";
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = if cfg.backend == "ollama" then pkgs.ollama else pkgs.mesh-llm;
+      defaultText = lib.literalExpression ''if backend == "ollama" then pkgs.ollama else pkgs.mesh-llm'';
+      example = lib.literalExpression "pkgs.mesh-llm-cuda";
+      description = ''
+        The backend's package. Pick the variant your GPU needs:
+        `mesh-llm-cuda`, `-rocm` or `-vulkan`, or for Ollama `ollama-cuda`,
+        `ollama-rocm` or `ollama-vulkan`. The plain packages run on the CPU.
+      '';
     };
 
     models = lib.mkOption {
@@ -238,6 +245,7 @@ in
     services = {
       ollama = lib.mkIf (cfg.backend == "ollama") {
         enable = lib.mkDefault true;
+        package = lib.mkDefault cfg.package;
         loadModels = lib.mkIf (cfg.models != [ ]) cfg.models;
       };
 
