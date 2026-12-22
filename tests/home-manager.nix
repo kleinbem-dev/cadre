@@ -127,6 +127,7 @@ let
         services.cadre = {
           enable = true;
           backend = "ollama";
+          package = testPkgs.writeShellScriptBin "ollama-from-cadre" "exit 0";
         };
       }
     ];
@@ -561,6 +562,13 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   test "$(yq '.extensions.buzz.cmd' $goose/new/config.yaml)" = buzz-dev-mcp
   test "$(yq '.extensions.buzz.enabled' $goose/new/config.yaml)" = true
   test "$(yq '.extensions.buzz.envs.BUZZ_RELAY_URL' $goose/new/config.yaml)" = wss://buzz.example.com
+  # tools.enable registers agent-task-queue, so goose calls go through the queue.
+  test "$(yq '.extensions.agent-task-queue.cmd' $goose/new/config.yaml)" = "${testPkgs.agent-task-queue}/bin/agent-task-queue"
+  test "$(yq '.extensions.agent-task-queue.envs.TASK_QUEUE_DATA_DIR' $goose/new/config.yaml)" = /home/alice/.local/state/agent-task-queue
+  test "$(yq '.extensions.agent-task-queue.enabled' $goose/new/config.yaml)" = true
+  # The backend's package reaches services.ollama: pkgs.ollama by default, else the declared one.
+  test "${homeOllamaNoAutoStart.config.services.ollama.package.drvPath}" = "${testPkgs.ollama.drvPath}"
+  test "${homeOllama.config.services.ollama.package.name}" = ollama-from-cadre
   # Block-style YAML: cadre doctor and the dashboard read it line by line.
   grep -q '^extensions:$' $goose/new/config.yaml
 

@@ -315,9 +315,19 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = if hostNode then host.package or stack.mesh-llm else stack.mesh-llm;
-      defaultText = lib.literalMD "`osConfig.services.cadre.package` where that is enabled, else `cadre.packages.\${system}.mesh-llm`";
-      description = "The MeshLLM package, with the native runtimes your GPU needs (when using mesh backend).";
+      default =
+        if hostNode && (host.backend or "mesh") == cfg.backend && host ? package then
+          host.package
+        else if cfg.backend == "ollama" then
+          pkgs.ollama
+        else
+          stack.mesh-llm;
+      defaultText = lib.literalMD "`osConfig.services.cadre.package` where that is enabled with the same backend, else `pkgs.ollama` or `cadre.packages.\${system}.mesh-llm`";
+      description = ''
+        The backend's package. Pick the variant your GPU needs:
+        `mesh-llm-cuda`, `-rocm` or `-vulkan`, or for Ollama `ollama-cuda`,
+        `ollama-rocm` or `ollama-vulkan`. The plain packages run on the CPU.
+      '';
     };
 
     models = lib.mkOption {
@@ -807,6 +817,14 @@ in
         home.sessionVariables = lib.mkIf (stack ? agent-task-queue) {
           TASK_QUEUE_DATA_DIR = lib.mkDefault "${config.xdg.stateHome}/agent-task-queue";
         };
+        # The queue only serialises agents that call it, as an MCP server. Goose started
+        # from the desktop has no session variables, so the extension sets the directory.
+        services.cadre.goose.extensions.agent-task-queue =
+          lib.mkIf (cfg.goose.enable && stack ? agent-task-queue)
+            {
+              cmd = lib.mkDefault (lib.getExe stack.agent-task-queue);
+              envs.TASK_QUEUE_DATA_DIR = lib.mkDefault config.home.sessionVariables.TASK_QUEUE_DATA_DIR;
+            };
       })
 
       (lib.mkIf (cfg.desktop.enable && pkgs.stdenv.hostPlatform.isLinux) {
@@ -848,7 +866,10 @@ in
       })
 
       (lib.mkIf (cfg.node.enable && cfg.backend == "ollama") {
-        services.ollama.enable = lib.mkDefault true;
+        services.ollama = {
+          enable = lib.mkDefault true;
+          package = lib.mkDefault cfg.package;
+        };
         systemd.user.services.ollama.Install.WantedBy = lib.mkIf (!cfg.autoStart) (lib.mkForce [ ]);
         launchd.agents.ollama.config.RunAtLoad = lib.mkIf (!cfg.autoStart) (lib.mkForce false);
         launchd.agents.ollama.config.KeepAlive = lib.mkIf (!cfg.autoStart) (lib.mkForce false);
