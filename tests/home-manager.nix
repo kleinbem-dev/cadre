@@ -389,6 +389,9 @@ pkgs.runCommand "cadre-home-manager" { nativeBuildInputs = checkTools; } ''
   } ${files}/home-path/bin/goose-desktop
   test -f ${files}/home-path/share/applications/cadre-berd.desktop
   test -f ${files}/home-path/share/applications/cadre-buzz.desktop
+  # Icon names are case-sensitive: the packages ship Berd.png and Buzz.png.
+  grep -qx 'Icon=Berd' ${files}/home-path/share/applications/cadre-berd.desktop
+  grep -qx 'Icon=Buzz' ${files}/home-path/share/applications/cadre-buzz.desktop
   grep -q "GOOSE_TELEMETRY_OFF=\"1\"" ${files}/home-path/etc/profile.d/hm-session-vars.sh
   grep -q "TASK_QUEUE_DATA_DIR=.*/.local/state/agent-task-queue" ${files}/home-path/etc/profile.d/hm-session-vars.sh
 
