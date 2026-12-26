@@ -217,7 +217,7 @@ def scan_goose_extensions(config_path: str | None = None) -> list[dict]:
             if current is not None:
                 results.append(current)
                 current = None
-            in_extensions = stripped == "extensions:"
+            in_extensions = _strip_scalar(stripped) == "extensions:"
             continue
         if not in_extensions:
             continue
@@ -320,7 +320,14 @@ class StatusCache:
         mesh_models: list[str] = []
         ollama_models: list[str] = []
 
-        if self.configured_backend in ("auto", "mesh"):
+        agents = load_configured_agents(self.agents_file)
+        agent_backends = {agent["backend"] for agent in agents}
+        probe_mesh = self.configured_backend in ("auto", "mesh") or "mesh" in agent_backends
+        probe_ollama = (
+            self.configured_backend in ("auto", "ollama") or "ollama" in agent_backends
+        )
+
+        if probe_mesh:
             inv, latency_ms = http_get_json(self.mesh_ep, "/v1/models")
             if inv is not None:
                 raw_models = inv.get("data")
@@ -348,7 +355,7 @@ class StatusCache:
                     }
                 )
 
-        if self.configured_backend in ("auto", "ollama"):
+        if probe_ollama:
             tags, latency_ms = http_get_json(self.ollama_ep, "/api/tags")
             if tags is not None:
                 raw_tags = tags.get("models")
@@ -369,12 +376,17 @@ class StatusCache:
                     first_loaded = ps_data["models"][0]
                     if isinstance(first_loaded, dict):
                         active_ollama = str(first_loaded.get("name") or active_ollama)
-                        vram_bytes = sum(
-                            int(m["size_vram"]) if m.get("size_vram") is not None else 0
-                            for m in ps_data["models"]
-                            if isinstance(m, dict)
-                        )
-                        vram_used_gb = round(vram_bytes / (1024**3), 1)
+                        try:
+                            vram_bytes = sum(
+                                int(v)
+                                for m in ps_data["models"]
+                                if isinstance(m, dict)
+                                and (v := m.get("size_vram")) is not None
+                                and not isinstance(v, bool)
+                            )
+                            vram_used_gb = round(vram_bytes / (1024**3), 1)
+                        except (TypeError, ValueError):
+                            pass
                 nodes.append(
                     {
                         "id": "local-ollama",
@@ -391,16 +403,19 @@ class StatusCache:
                     }
                 )
 
-        if mesh_models:
+        prefer_ollama = self.configured_backend == "ollama"
+        if prefer_ollama and ollama_models:
+            active_backend = "ollama"
+            resolved_model = _pick_model(ollama_models, self.default_model, "qwen2.5-coder")
+        elif mesh_models:
             active_backend = "mesh"
-            resolved_model = _pick_model(
-                mesh_models, self.default_model, "Qwen3-8B-Q4_K_M"
-            )
+            resolved_model = _pick_model(mesh_models, self.default_model, "Qwen3-8B-Q4_K_M")
         elif ollama_models:
             active_backend = "ollama"
-            resolved_model = _pick_model(
-                ollama_models, self.default_model, "qwen2.5-coder"
-            )
+            resolved_model = _pick_model(ollama_models, self.default_model, "qwen2.5-coder")
+        elif prefer_ollama and any(n["backend"] == "ollama" for n in nodes):
+            active_backend = "ollama"
+            resolved_model = self.default_model or "qwen2.5-coder"
         elif any(n["backend"] == "mesh" for n in nodes):
             active_backend = "mesh"
             resolved_model = self.default_model or "Qwen3-8B-Q4_K_M"
@@ -410,9 +425,7 @@ class StatusCache:
         else:
             active_backend = "standby"
             resolved_model = self.default_model or (
-                "qwen2.5-coder"
-                if self.configured_backend == "ollama"
-                else "Qwen3-8B-Q4_K_M"
+                "qwen2.5-coder" if prefer_ollama else "Qwen3-8B-Q4_K_M"
             )
 
         def _model_for_backend(backend: str) -> str:
@@ -430,7 +443,6 @@ class StatusCache:
                 return self.default_model
             return "qwen2.5-coder" if backend == "ollama" else "Qwen3-8B-Q4_K_M"
 
-        agents = load_configured_agents(self.agents_file)
         for agent in agents:
             if not agent["model"]:
                 agent["model"] = _model_for_backend(agent["backend"])
@@ -537,16 +549,29 @@ def make_handler(
                 return
 
             if os.path.isdir(candidate):
-                candidate = os.path.join(candidate, "index.html")
+                candidate = os.path.realpath(os.path.join(candidate, "index.html"))
+                if candidate != real_root and not candidate.startswith(
+                    real_root + os.sep
+                ):
+                    self._send_json(
+                        HTTPStatus.FORBIDDEN, {"error": "forbidden"}, head_only=head_only
+                    )
+                    return
 
+            used_fallback = False
             if not os.path.isfile(candidate):
                 # SPA fallback applies only to extensionless client routes, never missing static assets.
                 last_seg = path.rsplit("/", 1)[-1]
-                if "." not in last_seg and not path.startswith("/api/"):
+                if (
+                    "." not in last_seg
+                    and not path.startswith("/api/")
+                    and "/_app/immutable/" not in path
+                ):
                     for fallback_name in ("200.html", "index.html"):
                         fb = os.path.realpath(os.path.join(real_root, fallback_name))
                         if fb.startswith(real_root + os.sep) and os.path.isfile(fb):
                             candidate = fb
+                            used_fallback = True
                             break
                 if not os.path.isfile(candidate):
                     self._send_json(
@@ -565,7 +590,7 @@ def make_handler(
 
             cache_ctl = (
                 "public, max-age=31536000, immutable"
-                if "/_app/immutable/" in path
+                if not used_fallback and "/_app/immutable/" in path
                 else "no-cache"
             )
             try:
@@ -764,11 +789,18 @@ def make_handler(
                 return
 
             choices = resp_payload.get("choices")
-            first_msg = (
-                choices[0].get("message", {})
-                if isinstance(choices, list) and choices
-                else {}
+            first_choice = (
+                choices[0] if isinstance(choices, list) and choices else None
             )
+            first_msg = (
+                first_choice.get("message") if isinstance(first_choice, dict) else None
+            )
+            if not isinstance(first_msg, dict):
+                self._send_json(
+                    HTTPStatus.BAD_GATEWAY,
+                    {"error": f"Upstream {req_backend} returned malformed completion"},
+                )
+                return
             reply = str(first_msg.get("content") or "").strip()
             used_model = str(resp_payload.get("model") or model)
             latency_ms = max(1, round((time.monotonic() - started) * 1000))

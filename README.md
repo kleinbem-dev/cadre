@@ -179,6 +179,7 @@ On a system with an ephemeral root, keep `config.services.cadre.stateDirectories
 Run `cadre` as a user service without needing NixOS. On NixOS with `services.cadre` enabled, the same module follows the system node instead of running its own:
 
 ```nix
+{ lib, pkgs, ... }:
 {
   imports = [ cadre.homeManagerModules.default ];
 
@@ -197,7 +198,9 @@ Run `cadre` as a user service without needing NixOS. On NixOS with `services.cad
     };
 
     # MCP servers as Goose extensions, merged into ~/.config/goose/config.yaml
-    # (Goose keeps writing that file; only the declared keys are enforced):
+    # (Goose keeps writing that file; only the declared keys are enforced, except
+    # an existing `enabled` value is preserved rather than overwritten. Ensure
+    # `pkgs` provides `buzz-dev-mcp`, e.g. via Cadre's `overlay.nix`):
     goose.extensions.buzz.cmd = lib.getExe pkgs.buzz-dev-mcp;
     # goose.settings.GOOSE_MODE = "smart_approve"; # any other config.yaml key
     # goose.enableMcpIntegration = true; # also home-manager's programs.mcp.servers (shared with claude-code, codex, …)

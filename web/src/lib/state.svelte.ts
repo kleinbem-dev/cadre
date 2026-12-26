@@ -205,8 +205,9 @@ export class CadreState {
 		const text = rawText.trim();
 		if (!text || this.sending) return false;
 
-		if (text.length > MAX_MESSAGE_CHARS) {
-			this.draftError = `Prompt exceeds the ${MAX_MESSAGE_CHARS.toLocaleString()} character limit (${text.length.toLocaleString()} characters).`;
+		const charCount = Array.from(text).length;
+		if (charCount > MAX_MESSAGE_CHARS) {
+			this.draftError = `Prompt exceeds the ${MAX_MESSAGE_CHARS.toLocaleString()} character limit (${charCount.toLocaleString()} characters).`;
 			return false;
 		}
 		this.draftError = null;
