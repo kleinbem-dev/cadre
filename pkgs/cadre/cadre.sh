@@ -103,7 +103,7 @@ join_file=""
 port=""
 extra_args=()
 
-while [ $# -gt 0 ]; do
+while [ "$#" -gt 0 ]; do
   case "$1" in
     -V | --version)
       echo "cadre $VERSION"
@@ -114,7 +114,7 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     --app)
-      require_arg $#
+      require_arg "$#"
       subcommand=$(parse_subcommand "$2") || {
         usage >&2
         exit 2
@@ -122,29 +122,29 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --agent | --as)
-      require_arg $#
+      require_arg "$#"
       agent_id="$2"
       shift 2
       ;;
     --backend)
-      require_arg $#
+      require_arg "$#"
       backend="$2"
       backend_explicit=1
       shift 2
       ;;
     --model)
-      require_arg $#
+      require_arg "$#"
       model="$2"
       model_explicit=1
       shift 2
       ;;
     --join-file)
-      require_arg $#
+      require_arg "$#"
       join_file="$2"
       shift 2
       ;;
     --port)
-      require_arg $#
+      require_arg "$#"
       validate_port "$2" "--port"
       port="$2"
       shift 2
@@ -268,7 +268,7 @@ cleanup() {
   local sig="${1:-EXIT}"
   if [ -n "$daemon_pid" ] && kill -0 "$daemon_pid" 2>/dev/null; then
     kill "$daemon_pid" 2>/dev/null || true
-    for _ in $(seq 1 30); do
+    for ((i = 0; i < 30; i++)); do
       kill -0 "$daemon_pid" 2>/dev/null || break
       sleep 0.1
     done
@@ -277,7 +277,7 @@ cleanup() {
   fi
   if [ "$sig" != "EXIT" ]; then
     trap - "$sig" EXIT
-    kill "-$sig" $$ 2>/dev/null || exit 1
+    kill "-$sig" "$$" 2>/dev/null || exit 1
   fi
 }
 trap 'cleanup INT' INT
@@ -431,6 +431,10 @@ if [ "$backend" = "auto" ]; then
   elif backend_alive ollama "$ollama_probe"; then
     backend="ollama"
     port="$ollama_probe"
+  elif command -v mesh-llm >/dev/null 2>&1; then
+    backend="mesh"
+  elif command -v ollama >/dev/null 2>&1; then
+    backend="ollama"
   else
     backend="mesh"
   fi
@@ -500,6 +504,11 @@ if [ "$subcommand" = "web" ]; then
   exec python3 "$server_py" "${server_args[@]}"
 fi
 
+if [ -n "$join_file" ] && [ "$backend" = "ollama" ]; then
+  echo "Error: --join-file is only supported with the mesh backend." >&2
+  exit 1
+fi
+
 if ! backend_alive "$backend" "$port"; then
   start_model=${model:-$default_model}
   if [ "$backend" = "ollama" ]; then
@@ -551,6 +560,9 @@ if ! backend_alive "$backend" "$port"; then
       sleep 2
     done
   fi
+elif [ -n "$join_file" ]; then
+  echo "Error: MeshLLM node is already running on http://127.0.0.1:$port; --join-file cannot be applied to an existing backend. Stop it and restart with --join-file." >&2
+  exit 1
 elif [ "$subcommand" = "serve" ]; then
   label="MeshLLM node"
   [ "$backend" = "ollama" ] && label="Ollama"
@@ -617,7 +629,7 @@ if [ "$backend" = "ollama" ]; then
     export GOOSE_PROVIDER=cadre-ollama
     export GOOSE_MODEL="$model"
     run_client berd "${extra_args[@]}"
-    exit $?
+    exit "$?"
   fi
 
   export OLLAMA_HOST="http://127.0.0.1:$port"
@@ -625,7 +637,7 @@ if [ "$backend" = "ollama" ]; then
   export GOOSE_MODEL="$model"
   if [ "$subcommand" = "review" ]; then
     run_review
-    exit $?
+    exit "$?"
   fi
   echo "Starting cadre agent on Ollama ($model at http://127.0.0.1:$port)..."
   run_client goose session --provider ollama --model "$model" "${session_sys_args[@]}" "${extra_args[@]}"
