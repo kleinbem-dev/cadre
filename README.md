@@ -179,7 +179,7 @@ On a system with an ephemeral root, keep `config.services.cadre.stateDirectories
 Run `cadre` as a user service without needing NixOS. On NixOS with `services.cadre` enabled, the same module follows the system node instead of running its own:
 
 ```nix
-{ lib, pkgs, ... }:
+{ lib, pkgs, cadre, ... }:
 {
   imports = [ cadre.homeManagerModules.default ];
 
