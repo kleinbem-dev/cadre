@@ -322,9 +322,18 @@ class StatusCache:
 
         agents = load_configured_agents(self.agents_file)
         agent_backends = {agent["backend"] for agent in agents}
-        probe_mesh = self.configured_backend in ("auto", "mesh") or "mesh" in agent_backends
+        probe_mesh = (
+            self.configured_backend in ("auto", "mesh") or "mesh" in agent_backends
+        )
         probe_ollama = (
             self.configured_backend in ("auto", "ollama") or "ollama" in agent_backends
+        )
+        prefer_ollama = self.configured_backend == "ollama"
+        mesh_default = (
+            self.default_model if self.configured_backend != "ollama" else ""
+        )
+        ollama_default = (
+            self.default_model if self.configured_backend != "mesh" else ""
         )
 
         if probe_mesh:
@@ -343,9 +352,7 @@ class StatusCache:
                         "host": self.hostname,
                         "nodeType": "gpu-box",
                         "backend": "mesh",
-                        "activeModel": _pick_model(
-                            mesh_models, self.default_model, "idle"
-                        ),
+                        "activeModel": _pick_model(mesh_models, mesh_default, "idle"),
                         "models": mesh_models,
                         "vramUsedGb": 0.0,
                         "vramTotalGb": 0.0,
@@ -366,7 +373,7 @@ class StatusCache:
                         if isinstance(m, dict) and m.get("name")
                     ]
                 vram_used_gb = 0.0
-                active_ollama = _pick_model(ollama_models, self.default_model, "idle")
+                active_ollama = _pick_model(ollama_models, ollama_default, "idle")
                 ps_data, _ = http_get_json(self.ollama_ep, "/api/ps", timeout=1.0)
                 if (
                     ps_data
@@ -385,7 +392,7 @@ class StatusCache:
                                 continue
                             try:
                                 vram_bytes += int(v)
-                            except (TypeError, ValueError):
+                            except (TypeError, ValueError, OverflowError):
                                 continue
                         vram_used_gb = round(vram_bytes / (1024**3), 1)
                 nodes.append(
@@ -404,13 +411,6 @@ class StatusCache:
                     }
                 )
 
-        prefer_ollama = self.configured_backend == "ollama"
-        mesh_default = (
-            self.default_model if self.configured_backend != "ollama" else ""
-        )
-        ollama_default = (
-            self.default_model if self.configured_backend != "mesh" else ""
-        )
         if prefer_ollama and ollama_models:
             active_backend = "ollama"
             resolved_model = _pick_model(ollama_models, ollama_default, "qwen2.5-coder")
