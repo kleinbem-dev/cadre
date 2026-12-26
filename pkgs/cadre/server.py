@@ -559,6 +559,9 @@ def make_handler(
                     )
                     return
 
+            rel_candidate = os.path.relpath(candidate, real_root).replace(os.sep, "/")
+            is_immutable = rel_candidate.startswith("_app/immutable/")
+
             used_fallback = False
             if not os.path.isfile(candidate):
                 # SPA fallback applies only to extensionless client routes, never missing static assets.
@@ -566,7 +569,7 @@ def make_handler(
                 if (
                     "." not in last_seg
                     and not path.startswith("/api/")
-                    and "/_app/immutable/" not in path
+                    and not is_immutable
                 ):
                     for fallback_name in ("200.html", "index.html"):
                         fb = os.path.realpath(os.path.join(real_root, fallback_name))
@@ -591,7 +594,7 @@ def make_handler(
 
             cache_ctl = (
                 "public, max-age=31536000, immutable"
-                if not used_fallback and "/_app/immutable/" in path
+                if not used_fallback and is_immutable
                 else "no-cache"
             )
             try:
