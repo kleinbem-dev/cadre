@@ -405,24 +405,30 @@ class StatusCache:
                 )
 
         prefer_ollama = self.configured_backend == "ollama"
+        mesh_default = (
+            self.default_model if self.configured_backend != "ollama" else ""
+        )
+        ollama_default = (
+            self.default_model if self.configured_backend != "mesh" else ""
+        )
         if prefer_ollama and ollama_models:
             active_backend = "ollama"
-            resolved_model = _pick_model(ollama_models, self.default_model, "qwen2.5-coder")
+            resolved_model = _pick_model(ollama_models, ollama_default, "qwen2.5-coder")
         elif mesh_models:
             active_backend = "mesh"
-            resolved_model = _pick_model(mesh_models, self.default_model, "Qwen3-8B-Q4_K_M")
+            resolved_model = _pick_model(mesh_models, mesh_default, "Qwen3-8B-Q4_K_M")
         elif ollama_models:
             active_backend = "ollama"
-            resolved_model = _pick_model(ollama_models, self.default_model, "qwen2.5-coder")
+            resolved_model = _pick_model(ollama_models, ollama_default, "qwen2.5-coder")
         elif prefer_ollama and any(n["backend"] == "ollama" for n in nodes):
             active_backend = "ollama"
-            resolved_model = self.default_model or "qwen2.5-coder"
+            resolved_model = ollama_default or "qwen2.5-coder"
         elif any(n["backend"] == "mesh" for n in nodes):
             active_backend = "mesh"
-            resolved_model = self.default_model or "Qwen3-8B-Q4_K_M"
+            resolved_model = mesh_default or "Qwen3-8B-Q4_K_M"
         elif any(n["backend"] == "ollama" for n in nodes):
             active_backend = "ollama"
-            resolved_model = self.default_model or "qwen2.5-coder"
+            resolved_model = ollama_default or "qwen2.5-coder"
         else:
             active_backend = "standby"
             resolved_model = self.default_model or (
