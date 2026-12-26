@@ -556,9 +556,11 @@ if ! backend_alive "$backend" "$port"; then
     done
   fi
 elif [ -n "$join_file" ]; then
-  label="MeshLLM node"
-  [ "$backend" = "ollama" ] && label="Ollama"
-  echo "Error: $label is already running on http://127.0.0.1:$port; --join-file cannot be applied to an existing backend. Stop it and restart with --join-file." >&2
+  if [ "$backend" = "ollama" ]; then
+    echo "Error: --join-file is only supported with the mesh backend (Ollama is running on http://127.0.0.1:$port)." >&2
+  else
+    echo "Error: MeshLLM node is already running on http://127.0.0.1:$port; --join-file cannot be applied to an existing backend. Stop it and restart with --join-file." >&2
+  fi
   exit 1
 elif [ "$subcommand" = "serve" ]; then
   label="MeshLLM node"

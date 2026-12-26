@@ -376,17 +376,18 @@ class StatusCache:
                     first_loaded = ps_data["models"][0]
                     if isinstance(first_loaded, dict):
                         active_ollama = str(first_loaded.get("name") or active_ollama)
-                        try:
-                            vram_bytes = sum(
-                                int(v)
-                                for m in ps_data["models"]
-                                if isinstance(m, dict)
-                                and (v := m.get("size_vram")) is not None
-                                and not isinstance(v, bool)
-                            )
-                            vram_used_gb = round(vram_bytes / (1024**3), 1)
-                        except (TypeError, ValueError):
-                            pass
+                        vram_bytes = 0
+                        for m in ps_data["models"]:
+                            if not isinstance(m, dict):
+                                continue
+                            v = m.get("size_vram")
+                            if v is None or isinstance(v, bool):
+                                continue
+                            try:
+                                vram_bytes += int(v)
+                            except (TypeError, ValueError):
+                                continue
+                        vram_used_gb = round(vram_bytes / (1024**3), 1)
                 nodes.append(
                     {
                         "id": "local-ollama",
