@@ -7,8 +7,8 @@ import signal
 import sys
 import threading
 
-# Ensure sibling server_lib is importable when invoked directly as a script.
-_HERE = os.path.dirname(os.path.abspath(__file__))
+# Ensure sibling server_lib is importable when invoked directly or via symlink.
+_HERE = os.path.dirname(os.path.realpath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
