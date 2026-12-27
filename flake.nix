@@ -122,7 +122,7 @@
             };
 
           checks = {
-            inherit ((cadre.override { mesh-llm = meshStub; }).tests) cli;
+            inherit ((cadre.override { mesh-llm = meshStub; }).tests) cli server;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             module = import ./tests/module.nix {
