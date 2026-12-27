@@ -131,14 +131,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   checkPhase = ''
     runHook preCheck
     shellcheck cadre.sh
-    python3 -m py_compile server.py server_lib/*.py
+    PYTHONPYCACHEPREFIX="$TMPDIR/pycache" python3 -m py_compile server.py server_lib/*.py
     runHook postCheck
   '';
 
   installPhase = ''
     runHook preInstall
     install -Dm755 server.py "$out/libexec/cadre/server.py"
-    cp -r server_lib "$out/libexec/cadre/server_lib"
+    install -Dm644 server_lib/*.py -t "$out/libexec/cadre/server_lib"
     install -Dm755 cadre.sh "$out/bin/cadre"
     substituteInPlace "$out/bin/cadre" \
       --replace-fail "@version@" "${finalAttrs.version}" \

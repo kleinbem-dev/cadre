@@ -46,7 +46,10 @@ def make_handler(
             return False
         if loopback_bound:
             default_port = 443 if parsed_origin.scheme == "https" else 80
-            origin_port = parsed_origin.port or default_port
+            try:
+                origin_port = parsed_origin.port or default_port
+            except ValueError:
+                return False
             if (
                 parsed_origin.hostname or ""
             ).lower() not in LOOPBACK_HOSTS or origin_port != bind_port:
