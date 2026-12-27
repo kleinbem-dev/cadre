@@ -101,6 +101,11 @@ def make_handler(
                 return
 
             rel = urllib.parse.unquote(path).lstrip("/")
+            if "\x00" in rel:
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST, {"error": "invalid path"}, head_only=head_only
+                )
+                return
             candidate = os.path.realpath(os.path.join(real_root, rel or "index.html"))
             if candidate != real_root and not candidate.startswith(real_root + os.sep):
                 self._send_json(

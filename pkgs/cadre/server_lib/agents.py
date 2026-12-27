@@ -129,10 +129,11 @@ def scan_goose_extensions(config_path: str | None = None) -> list[dict]:
             continue
         if not in_extensions:
             continue
-        if indent == 2 and stripped.endswith(":") and ":" not in stripped[:-1]:
+        uncommented = _strip_scalar(stripped)
+        if indent == 2 and uncommented.endswith(":") and ":" not in uncommented[:-1]:
             if current is not None:
                 results.append(current)
-            ext_id = _strip_scalar(stripped[:-1])
+            ext_id = _strip_scalar(uncommented[:-1])
             if ext_id:
                 current = {
                     "id": ext_id,
