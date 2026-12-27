@@ -258,18 +258,17 @@ in
           extraArgs
           ;
         joinTokenFile = cfg.joinFile;
-        # Without a startup model, config.toml stays MeshLLM's, so console changes persist.
-        settings = lib.mkIf (cfg.models != [ ] || hasCliModel) (
-          {
-            version = 1;
-            # Exit when a startup model fails to load, so Restart= retries it. The default
-            # (best_effort) keeps the node up in standby with no model, and nothing retries.
-            runtime.startup_failure_policy = lib.mkDefault "fail_fast";
-          }
-          // lib.optionalAttrs (cfg.models != [ ]) {
-            models = map (model: { inherit model; }) cfg.models;
-          }
-        );
+        # Always write config.toml (including `models = []`), so removing the last model
+        # clears any previously written models instead of retaining a stale config.toml.
+        settings = {
+          version = 1;
+          models = map (model: { inherit model; }) cfg.models;
+        }
+        // lib.optionalAttrs (cfg.models != [ ] || hasCliModel) {
+          # Exit when a startup model fails to load, so Restart= retries it. The default
+          # (best_effort) keeps the node up in standby with no model, and nothing retries.
+          runtime.startup_failure_policy = lib.mkDefault "fail_fast";
+        };
       };
     };
 

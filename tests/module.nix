@@ -280,9 +280,10 @@ let
     };
   ollamaPkgOf = extra: (ollamaCfg extra).services.ollama.package;
   ollamaStub = name: pkgs.writeShellScriptBin "ollama-${name}" "exit 0";
-  # A startup model passed as a flag still gets fail_fast; with none, config.toml stays MeshLLM's.
-  cliModelPolicy =
-    (meshSettings { extraArgs = [ "--model=Qwen3-4B-Q4_K_M" ]; }).runtime.startup_failure_policy;
+  # Startup models (via models or --model) get fail_fast; empty models still writes
+  # version + models = [] so removing the last model clears any stale config.toml.
+  cliModelSettings = meshSettings { extraArgs = [ "--model=Qwen3-4B-Q4_K_M" ]; };
+  withModelsSettings = meshSettings { models = [ "Qwen3-8B-Q4_K_M" ]; };
   noStartupModelSettings = meshSettings { };
 
   ollamaNoAutoUnit = nixosOllamaNoAuto.config.systemd.units."ollama.service".unit;
@@ -326,7 +327,18 @@ let
     system.stateVersion = "26.05";
   };
 in
-assert cliModelPolicy == "fail_fast";
+assert
+  cliModelSettings == {
+    version = 1;
+    models = [ ];
+    runtime.startup_failure_policy = "fail_fast";
+  };
+assert
+  withModelsSettings == {
+    version = 1;
+    models = [ { model = "Qwen3-8B-Q4_K_M"; } ];
+    runtime.startup_failure_policy = "fail_fast";
+  };
 assert
   nixos.config.services.cadre.stateDirectories == [
     "/var/lib/private/mesh-llm"
@@ -358,7 +370,11 @@ assert
     "/srv/ollama"
   ];
 assert (stateDirs { services.cadre.enable = pkgs.lib.mkForce false; }) == [ ];
-assert noStartupModelSettings == { };
+assert
+  noStartupModelSettings == {
+    version = 1;
+    models = [ ];
+  };
 # package follows the backend and reaches services.ollama; services.ollama.package still wins.
 assert (ollamaPkgOf { }).drvPath == (ollamaCfg { }).nixpkgs.pkgs.ollama.drvPath;
 assert (ollamaPkgOf { services.cadre.package = ollamaStub "cadre"; }).name == "ollama-cadre";
@@ -373,7 +389,13 @@ pkgs.runCommand "cadre-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
   grep -q -- '--test-extra-arg' ${unit}/mesh-llm.service
   grep -q 'WantedBy=multi-user.target' ${unit}/mesh-llm.service
   meshPre=$(sed -n 's/^ExecStartPre=//p' ${unit}/mesh-llm.service)
-  grep -q 'startup_failure_policy = "fail_fast"' $(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' $meshPre)
+  meshConfig=$(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' "$meshPre")
+  grep -q 'startup_failure_policy = "fail_fast"' "$meshConfig"
+  grep -q 'model = "Qwen3-8B-Q4_K_M"' "$meshConfig"
+  noAutoMeshPre=$(sed -n 's/^ExecStartPre=//p' ${noAutoUnit}/mesh-llm.service)
+  noAutoMeshConfig=$(grep -o '/nix/store/[^ ]*mesh-llm-config.toml' "$noAutoMeshPre")
+  grep -q '^models = \[\]$' "$noAutoMeshConfig"
+  grep -q '^version = 1$' "$noAutoMeshConfig"
 
   grep -q 'BUZZ_RELAY_URL=wss://buzz.example.com' ${buzzUnit}/cadre-buzz-helper.service
   grep -q 'BUZZ_ACP_AGENT_COMMAND=goose' ${buzzUnit}/cadre-buzz-helper.service

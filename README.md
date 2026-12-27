@@ -130,11 +130,11 @@ Run `cadre` as a system service on your machines (and optionally self-host a Buz
             models = [ "Qwen3-14B-Q4_K_M" ];
             # package = pkgs.mesh-llm-cuda;  # NVIDIA; mesh-llm-rocm for AMD, mesh-llm-vulkan for any Vulkan GPU
 
-            # Define reusable AI teammates for CLI (`cadre --agent @reviewer`) and Web:
+            # Define reusable AI teammates for CLI (`cadre --agent @reviewer`, always Goose CLI) and Web:
             agents.reviewer = {
               name = "Cadre Reviewer";
               role = "Code Reviewer & Security Auditor";
-              harness = "pi-acp"; # goose | buzz-agent | pi-acp | codex-acp | amp-acp | claude-agent-acp
+              harness = "goose"; # installs the ACP adapter package (goose | buzz-agent | pi-acp | codex-acp | amp-acp | claude-agent-acp); CLI sessions always run Goose
               systemPrompt = "Audit diffs for correctness, security invariants, and simplicity.";
               tools = [ "git" "review" ];
             };
