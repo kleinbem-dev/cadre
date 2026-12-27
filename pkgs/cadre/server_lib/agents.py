@@ -116,6 +116,23 @@ def scan_goose_extensions(config_path: str | None = None) -> list[dict]:
                 return v[:idx].rstrip()
         return v
 
+    def _strip_comment(line: str) -> str:
+        in_quote = ""
+        escaped = False
+        for idx, ch in enumerate(line):
+            if in_quote:
+                if escaped:
+                    escaped = False
+                elif in_quote == '"' and ch == "\\":
+                    escaped = True
+                elif ch == in_quote:
+                    in_quote = ""
+            elif ch in ('"', "'"):
+                in_quote = ch
+            elif ch == "#" and idx > 0 and line[idx - 1].isspace():
+                return line[:idx].rstrip()
+        return line
+
     for raw_line in lines:
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
@@ -125,11 +142,11 @@ def scan_goose_extensions(config_path: str | None = None) -> list[dict]:
             if current is not None:
                 results.append(current)
                 current = None
-            in_extensions = _strip_scalar(stripped) == "extensions:"
+            in_extensions = _strip_comment(stripped) == "extensions:"
             continue
         if not in_extensions:
             continue
-        uncommented = _strip_scalar(stripped)
+        uncommented = _strip_comment(stripped)
         if indent == 2 and uncommented.endswith(":") and ":" not in uncommented[:-1]:
             if current is not None:
                 results.append(current)
