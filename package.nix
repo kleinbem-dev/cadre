@@ -107,6 +107,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     fileset = lib.fileset.unions [
       ./pkgs/cadre/cadre.sh
       ./pkgs/cadre/server.py
+      ./pkgs/cadre/server_lib
     ];
   };
 
@@ -130,13 +131,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   checkPhase = ''
     runHook preCheck
     shellcheck cadre.sh
-    python3 -m py_compile server.py
+    python3 -m py_compile server.py server_lib/*.py
     runHook postCheck
   '';
 
   installPhase = ''
     runHook preInstall
     install -Dm755 server.py "$out/libexec/cadre/server.py"
+    cp -r server_lib "$out/libexec/cadre/server_lib"
     install -Dm755 cadre.sh "$out/bin/cadre"
     substituteInPlace "$out/bin/cadre" \
       --replace-fail "@version@" "${finalAttrs.version}" \
@@ -167,23 +169,36 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     inherit web;
     updateScript = nix-update-script { };
-    tests.cli =
-      runCommand "${finalAttrs.pname}-cli-check"
-        {
-          __darwinAllowLocalNetworking = true;
-          nativeBuildInputs = [
-            bash
-            cacert
-            coreutils
-            curl
-            jq
-            python3
-          ];
-        }
-        ''
-          bash ${./tests/cli.sh} ${lib.getExe finalAttrs.finalPackage} ${./pkgs/cadre/cadre.sh} ${./pkgs/cadre/server.py}
-          touch "$out"
-        '';
+    tests = {
+      cli =
+        runCommand "${finalAttrs.pname}-cli-check"
+          {
+            __darwinAllowLocalNetworking = true;
+            nativeBuildInputs = [
+              bash
+              cacert
+              coreutils
+              curl
+              jq
+              python3
+            ];
+          }
+          ''
+            bash ${./tests/cli.sh} ${lib.getExe finalAttrs.finalPackage} ${./pkgs/cadre/cadre.sh} ${finalAttrs.finalPackage}/libexec/cadre/server.py
+            touch "$out"
+          '';
+      server =
+        runCommand "${finalAttrs.pname}-server-check"
+          {
+            __darwinAllowLocalNetworking = true;
+            nativeBuildInputs = [ python3 ];
+          }
+          ''
+            PYTHONPATH="${finalAttrs.finalPackage}/libexec/cadre" \
+              python3 -m unittest discover -s ${./tests} -p 'test_server.py' -v
+            touch "$out"
+          '';
+    };
   };
 
   meta = {

@@ -21,12 +21,12 @@ flowchart LR
 |---|---|---|
 | `flake.nix`, `overlay.nix` | Exports `cadre-ai` + inference stack packages, NixOS and Home Manager modules, checks, and treefmt. | `flake.nix`, `overlay.nix` |
 | `package.nix` | `nixpkgs`-ready derivation building `cadre-ai-web` (`importNpmLock`) and wrapping `pkgs/cadre/cadre.sh` + `pkgs/cadre/server.py`. | `package.nix` |
-| `pkgs/cadre/` | Bash launcher (`cadre.sh`) and stdlib Python HTTP status/chat/SPA server (`server.py`). | `pkgs/cadre/cadre.sh`, `pkgs/cadre/server.py` |
+| `pkgs/cadre/` | Bash launcher (`cadre.sh`), thin HTTP entrypoint (`server.py`), and modular server package (`server_lib/`: `http_client.py`, `agents.py`, `cache.py`, `handler.py`). | `pkgs/cadre/cadre.sh`, `pkgs/cadre/server.py`, `pkgs/cadre/server_lib/` |
 | `web/` | Static SvelteKit 3 + Svelte 5 + `@kleinbem/web-config` cockpit with `node --test` and `svelte-check` verification. | `web/src/routes/+page.svelte`, `web/src/lib/` |
 | `modules/nixos/` | System-level `services.cadre` and Buzz ACP agent service definitions. | `modules/nixos/cadre.nix`, `modules/nixos/buzz-agents.nix` |
 | `modules/home-manager/` | User-level `services.cadre` (systemd on Linux, launchd on macOS) plus Goose config/permission merge helpers. | `modules/home-manager/cadre.nix`, `modules/home-manager/goose-merge.sh` |
 | `modules/shared/` | Shared agent metadata definitions consumed by both NixOS and Home Manager modules. | `modules/shared/agents.nix` |
-| `tests/` | CLI/HTTP integration suite (`tests/cli.sh`), NixOS/HM module checks (`tests/module.nix`, `tests/home-manager.nix`), and S3 cache push test (`tests/push-cache.sh`). | `tests/cli.sh`, `tests/module.nix`, `tests/home-manager.nix` |
+| `tests/` | CLI/HTTP integration suite (`tests/cli.sh`), Python server unit tests (`tests/test_server.py`), NixOS/HM module checks (`tests/module.nix`, `tests/home-manager.nix`), and S3 cache push test (`tests/push-cache.sh`). | `tests/cli.sh`, `tests/test_server.py`, `tests/module.nix`, `tests/home-manager.nix` |
 
 ## Runtime Boundaries & Invariants
 

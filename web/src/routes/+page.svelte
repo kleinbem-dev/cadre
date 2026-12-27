@@ -13,9 +13,9 @@
 	{#if cadre.activeTab === 'session'}
 		<div id="panel-session" role="tabpanel" aria-labelledby="tab-session" class="space-y-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
-				<h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+				<h2 class="text-lg font-bold text-heading flex items-center gap-2">
 					<span>Active Pairing Session</span>
-					<span class="text-xs px-2 py-0.5 rounded-md font-mono bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+					<span class="text-xs px-2 py-0.5 rounded-md font-mono bg-surface-high text-muted border border-line">
 						{cadre.activeAgent.handle}
 					</span>
 				</h2>
@@ -23,7 +23,7 @@
 				<div
 					role="group"
 					aria-label="Select active teammate"
-					class="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-xl border border-zinc-200/60 dark:border-zinc-700/60 text-xs"
+					class="flex items-center gap-1.5 bg-surface-high p-1 rounded-xl border border-line text-xs"
 				>
 					{#each cadre.teammates as t (t.id)}
 						<button
@@ -31,8 +31,8 @@
 							aria-pressed={cadre.activeAgent.id === t.id}
 							onclick={() => cadre.selectAgent(t.id)}
 							class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 {cadre.activeAgent.id === t.id
-								? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-bold shadow-2xs'
-								: 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'}"
+								? 'bg-surface text-heading font-bold shadow-2xs border border-line'
+								: 'text-muted hover:text-heading'}"
 						>
 							<span aria-hidden="true">{t.avatar}</span>
 							<span>{t.name}</span>
@@ -58,8 +58,8 @@
 	{:else if cadre.activeTab === 'teammates'}
 		<div id="panel-teammates" role="tabpanel" aria-labelledby="tab-teammates" class="space-y-4">
 			<div>
-				<h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Private Autonomous Teammates</h2>
-				<p class="text-xs text-zinc-500 mt-0.5">
+				<h2 class="text-lg font-bold text-heading">Private Autonomous Teammates</h2>
+				<p class="text-xs text-muted mt-0.5">
 					Team members available in Buzz chat channels and interactive terminal sessions
 				</p>
 			</div>
@@ -78,11 +78,11 @@
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<div class="flex items-center gap-2">
-						<h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Fleet Compute & Inference Layer</h2>
+						<h2 class="text-lg font-bold text-heading">Fleet Compute & Inference Layer</h2>
 						<span
 							class="text-[11px] font-mono px-2 py-0.5 rounded-md border {cadre.isReferenceNodes
-								? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700'
-								: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'}"
+								? 'bg-surface-high text-muted border-line'
+								: 'bg-status-success-soft text-status-success border-status-success-border'}"
 						>
 							{cadre.isReferenceNodes
 								? cadre.connectionMode === 'standby'
@@ -91,7 +91,7 @@
 								: 'Live Local Node'}
 						</span>
 					</div>
-					<p class="text-xs text-zinc-500 mt-0.5">
+					<p class="text-xs text-muted mt-0.5">
 						Local hardware orchestration across Ollama nodes and distributed MeshLLM clusters
 					</p>
 				</div>
@@ -102,7 +102,7 @@
 					onclick={() => {
 						void cadre.refreshStatus(true);
 					}}
-					class="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 text-xs font-mono text-zinc-600 dark:text-zinc-300 transition-colors cursor-pointer"
+					class="px-3 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-high disabled:opacity-50 text-xs font-mono text-fg transition-colors cursor-pointer"
 				>
 					{cadre.refreshing ? 'Refreshing…' : '↻ Refresh Status'}
 				</button>
