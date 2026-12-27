@@ -54,10 +54,12 @@ let
           type = lib.types.enum harnesses;
           default = "goose";
           description = ''
-            ACP adapter package installed for this teammate (used by ACP/Buzz
-            integrations and surfaced in `cadre agents` and the web console).
-            Interactive CLI sessions (`cadre session --agent`) always launch
-            Goose CLI with the teammate's backend, model, and system prompt.
+            ACP adapter package installed for this teammate and surfaced in
+            `cadre agents` and the web console (to run an ACP harness in Buzz
+            team chat, configure `services.cadre.buzz.agents.<name>.harness`
+            instead). Interactive CLI sessions (`cadre session --agent`) always
+            launch Goose CLI, using the teammate's backend and model as defaults
+            along with its system prompt.
           '';
         };
 
