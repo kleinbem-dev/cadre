@@ -1,0 +1,4 @@
+# Generated lockfiles and static brand assets excluded from complexity/hotspot metrics
+flake.lock
+web/package-lock.json
+assets/

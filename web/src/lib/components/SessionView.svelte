@@ -122,11 +122,11 @@
 				</details>
 			{:else if msg.role === 'user'}
 				<div class="flex justify-end">
-					<div class="max-w-xl p-3.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm shadow-xs">
+					<div class="max-w-xl p-3.5 rounded-2xl bg-accent text-accent-fg text-sm shadow-xs">
 						<p class="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-						<div class="flex items-center justify-end gap-2 text-[10px] text-zinc-400 dark:text-zinc-500 mt-1 font-mono">
+						<div class="flex items-center justify-end gap-2 text-[10px] text-accent-fg/90 mt-1 font-mono">
 							{#if msg.isPreview}
-								<span class="px-1.5 py-0.5 rounded bg-zinc-800 dark:bg-zinc-200 text-zinc-300 dark:text-zinc-600 uppercase tracking-wider">
+								<span class="px-1.5 py-0.5 rounded bg-accent-hover text-accent-fg uppercase tracking-wider">
 									Preview
 								</span>
 							{/if}
