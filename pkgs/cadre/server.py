@@ -12,15 +12,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from server_lib.agents import (
+from server_lib.agents import (  # noqa: E402
     _resolve_agents_path,
     load_configured_agents,
     probe_harnesses,
     scan_goose_extensions,
 )
-from server_lib.cache import StatusCache
-from server_lib.handler import make_handler
-from server_lib.http_client import (
+from server_lib.cache import StatusCache  # noqa: E402
+from server_lib.handler import make_handler  # noqa: E402
+from server_lib.http_client import (  # noqa: E402
     ACP_HARNESSES,
     CSP_POLICY,
     LOOPBACK_HOSTS,
