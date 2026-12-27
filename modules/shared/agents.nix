@@ -53,7 +53,12 @@ let
         harness = lib.mkOption {
           type = lib.types.enum harnesses;
           default = "goose";
-          description = "ACP agent runtime backing this teammate.";
+          description = ''
+            ACP adapter package installed for this teammate (used by ACP/Buzz
+            integrations and surfaced in `cadre agents` and the web console).
+            Interactive CLI sessions (`cadre session --agent`) always launch
+            Goose CLI with the teammate's backend, model, and system prompt.
+          '';
         };
 
         backend = lib.mkOption {
